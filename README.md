@@ -11,12 +11,14 @@ curl -fsSL https://raw.githubusercontent.com/si-priam/sat-max/main/install.sh | 
 ```
 
 The installer:
-- Installs Bun in your user account if it is missing.
+- Uses your existing Bun installation when available, or installs Bun in your user account if it is missing.
 - Downloads the application archive and verifies its SHA-256 checksum.
 - Builds SAT Max and installs or updates its user-level systemd service.
 - Starts the app, checks its health endpoint, and opens your browser.
 
-## Completely uninstall
+Bun is a shared development runtime. SAT Max does not claim ownership of it and its uninstaller never removes or modifies Bun.
+
+## Completely uninstall SAT Max
 
 Run this command and confirm when prompted:
 
@@ -24,11 +26,7 @@ Run this command and confirm when prompted:
 curl -fsSL https://raw.githubusercontent.com/si-priam/sat-max/main/uninstall.sh | bash
 ```
 
-This removes the SAT Max application, user-level systemd service, and local SQLite study data. It also removes Bun only when the SAT Max installer recorded that it installed Bun. A pre-existing/shared Bun installation is kept. To explicitly remove Bun too, run:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/si-priam/sat-max/main/uninstall.sh | bash -s -- --remove-bun
-```
+This removes only the SAT Max application, its user-level systemd service, and its local SQLite study data. **Bun is always kept**, whether it was already installed or SAT Max installed it. Other applications and development tools are not touched.
 
 **Warning:** Uninstalling deletes all locally stored SAT Max study progress and database contents. Back up the database first if you may want it later.
 
