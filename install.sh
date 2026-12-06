@@ -6,14 +6,21 @@ APP_DIR="$APP_HOME/sat-command-center"
 SERVICE="sat-command-center.service"
 APP_URL="http://127.0.0.1:4173"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/sat-command-center"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sat-max"
+BUN_MARKER="$STATE_DIR/bun-installed-by-sat-max"
 fail(){ printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 step(){ printf '\n==> %s\n' "$*"; }
 [[ "$(uname -s)" == Linux ]] || fail "SAT Max supports Linux desktop systems such as Omarchy."
 for cmd in curl tar xz sha256sum systemctl; do command -v "$cmd" >/dev/null 2>&1 || fail "Missing '$cmd'. Install it with your package manager and rerun."; done
 systemctl --user show-environment >/dev/null 2>&1 || fail "No systemd user session. Run this from your logged-in Omarchy desktop session."
 if ! command -v bun >/dev/null 2>&1; then
-  step "Installing Bun in your user account."
-  curl -fsSL https://bun.sh/install | bash
+  if [[ ! -x "$HOME/.bun/bin/bun" ]]; then
+    step "Installing Bun in your user account."
+    curl -fsSL https://bun.sh/install | bash
+    [[ -x "$HOME/.bun/bin/bun" ]] || fail "Bun installation did not complete."
+    mkdir -p "$STATE_DIR"
+    touch "$BUN_MARKER"
+  fi
   export PATH="$HOME/.bun/bin:$PATH"
 fi
 BUN_BIN="$(command -v bun || true)"
