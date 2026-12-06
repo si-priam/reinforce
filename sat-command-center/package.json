@@ -1,0 +1,14 @@
+{
+  "name": "sat-command-center",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local-first 19-day Digital SAT learning command center.",
+  "scripts": {
+    "build": "bun run scripts/build.ts",
+    "start": "bun run server/index.ts",
+    "dev": "bun --watch server/index.ts",
+    "test": "bash scripts/test.sh"
+  },
+  "engines": { "bun": ">=1.2.0" }
+}

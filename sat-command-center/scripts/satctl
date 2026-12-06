@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ACTION="${1:-status}"
+case "$ACTION" in
+  start) systemctl --user start sat-command-center.service ;;
+  stop) systemctl --user stop sat-command-center.service ;;
+  restart) systemctl --user restart sat-command-center.service ;;
+  status) systemctl --user status sat-command-center.service --no-pager ;;
+  update)
+    ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    curl -fsSL "https://raw.githubusercontent.com/si-priam/sat-max/main/install.sh" | bash
+    echo "Updated application and restarted service. SQLite data was not reset."
+    ;;
+  logs) journalctl --user -u sat-command-center.service -n 100 --no-pager ;;
+  *) echo "Usage: $0 {start|stop|restart|status|update|logs}"; exit 2 ;;
+esac

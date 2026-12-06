@@ -1,0 +1,131 @@
+# SAT Command Center
+
+A private, local-first Digital SAT learning application for the December 7–25, 2026 preparation window. It includes a 19-day mission plan, topic lessons, 380 daily vocabulary entries, original SAT-style exercises, timed module practice, score-entry checkpoints, revision scheduling, analytics, local backup/restore, and a user-level systemd service.
+
+## What is included
+
+- **19-day plan:** two section anchors every day, 20 new vocabulary words daily, revision, and no clock-based appointments.
+- **Two lesson pages per topic:** Foundation + Intermediate, then Advanced + Complete Revision. All four official Math and all four Reading & Writing domains are represented.
+- **Desmos mini-course:** nine small lessons from interface basics to functions, intersections, inequalities, transformations, regression, and calculator decisions.
+- **Practice:** Learning Mode with staged hints and feedback; Examination Mode with one original-question module at a time. The module simulator uses 27 R&W questions / 32 minutes or 22 Math questions / 35 minutes, allows flagging and returning within the module, and reveals answers only after submission. It is not a replacement for Bluebook and does not model adaptive routing.
+- **Official mock checkpoints:** Day 8 and Day 15 link to College Board's Bluebook practice; the app stores the section scores the learner enters from the official report.
+- **Progress:** task completion, question attempts, topic status, spaced-revision queue, vocabulary retrieval, and mock history.
+- **Persistence:** SQLite is the source of truth. Browser storage is not used as the primary database. The last route and selected day are saved to SQLite.
+- **Privacy:** no account, cloud sync, analytics trackers, ads, or third-party runtime APIs. External learning resources open only when selected.
+
+## Important date note
+
+The learner reports **December 26, 2026** as the special examination appointment. This application keeps that date as an editable planning deadline. College Board's public 2026–27 SAT weekend calendar lists **December 5, 2026**, then **March 6, 2027**; it does not list December 26. The date in the app is not represented as independently verified. Confirm the special appointment with the responsible college authority.
+
+The preparation dates are December 7–25 inclusive. Day 8 is December 14; Day 15 is December 21; Day 19 is December 25.
+
+## Requirements
+
+- Omarchy Linux / Arch-based Linux, or another Linux desktop.
+- Bun 1.2 or newer.
+- systemd user session.
+- A modern desktop browser.
+
+The server binds to `127.0.0.1` only, on port `4173` by default. It is not exposed to the LAN.
+
+## One-command install on Omarchy Linux
+
+After the SAT Max repository has been published, run this single command from a terminal in your logged-in Omarchy desktop session:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/si-priam/SI-Priam/main/sat-command-center/install.sh | bash
+```
+
+The installer installs Bun into your user account when needed, clones or updates the public repository into `~/.local/opt/sat-command-center`, builds the app, installs and enables a user-level systemd service, starts it, checks the local health endpoint, and opens the app in your browser when `xdg-open` is available. It does not use `sudo`, create a cloud account, or expose the app outside `127.0.0.1`.
+
+Open **http://127.0.0.1:4173**. Add the address as a bookmark or New Tab shortcut. The same command can be rerun later to update the application; your SQLite database is stored separately and is not reset.
+
+For an offline ZIP-based/manual install, extract the project to a stable location and run `./scripts/install.sh` after installing Bun yourself.
+
+The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The source repository is checked out at `~/.local/opt/sat-command-center`; the SQLite database remains at `~/.local/share/sat-command-center/sat.sqlite`.
+
+## Service controls
+
+Run from `~/.local/opt/sat-command-center/sat-command-center`:
+
+```bash
+./scripts/satctl start
+./scripts/satctl stop
+./scripts/satctl restart
+./scripts/satctl status
+./scripts/satctl logs
+./scripts/satctl update
+```
+
+`update` copies the current browser source/assets and restarts the service. It does not delete or recreate the SQLite database.
+
+## Database and backups
+
+Default database path:
+
+```text
+~/.local/share/sat-command-center/sat.sqlite
+```
+
+You can override the data root with `XDG_DATA_HOME` or set an exact path with `SAT_DB_PATH` for testing. WAL mode is enabled in the Node compatibility path; SQLite foreign keys are enabled. Database schema version 1 is recorded in `schema_migrations`.
+
+Use **Settings → Export local backup** to download a JSON backup. Use **Import backup** to restore task completion, attempts, vocabulary review status, revision queue, mock scores, settings, and resume position. Keep one backup outside the project folder. The backup is local and is never uploaded.
+
+The HTML, JavaScript, CSS, and lesson source are application files. Checking a task only updates SQLite rows; it does not rewrite the source code.
+
+## Recovery
+
+- Check the service: `./scripts/satctl status`
+- Inspect logs: `./scripts/satctl logs`
+- Restart: `./scripts/satctl restart`
+- If progress looks missing, stop before resetting anything. Confirm the database path and restore the latest JSON backup from Settings.
+- Never delete `sat.sqlite` as a troubleshooting shortcut. That would erase the progress you are trying to recover.
+
+To remove only the service unit while preserving study data:
+
+```bash
+./scripts/uninstall.sh
+```
+
+The uninstall script deliberately leaves the database intact.
+
+## Local development and tests
+
+Build browser assets:
+
+```bash
+bun run build
+```
+
+Run directly:
+
+```bash
+bun run server/index.ts
+```
+
+Run acceptance smoke tests (Node 22+ is sufficient; no external npm packages are needed):
+
+```bash
+./scripts/test.sh
+```
+
+The server contains a Node 22 compatibility path so persistence and API behavior can be smoke-tested in environments where Bun is unavailable. The installed Omarchy service uses Bun.
+
+## Limitations stated plainly
+
+- Bluebook itself must be launched separately for official full-length adaptive practice. This web app does not reproduce College Board's secure test environment, adaptive routing algorithm, official question bank, or scaled-score conversion.
+- Its 67 practice questions (including six numeric-response Math items) are original SAT-style learning items, not official questions. Official items are linked through College Board's Student Question Bank and Bluebook; copyrighted official questions are not copied into the app.
+- The timed module simulator uses the official module question count and module time, but its questions are app-authored and fixed-pool. It is not an adaptive second module.
+- The supplied Google Drive folder could not be opened through available browser access. No claims are made about its contents. A ZIP export or the relevant files are needed to inspect it.
+- The sample HTML described in the prompt was not attached. The build therefore uses the master prompt and the verified resource links, not an absent sample design.
+- Offline service-worker caching keeps the application shell and previously loaded GET content available where the browser supports it. Writes require the local server to be running; failed writes are displayed rather than silently accepted.
+- Application startup and the systemd unit are documented and generated by the installer, but this build environment is not the learner's Omarchy machine. The service must be installed and smoke-tested on that machine once copied there.
+
+## Architecture
+
+- TypeScript sources; Bun runtime.
+- Built-in `Bun.serve` HTTP server and `bun:sqlite` database driver (Node compatibility for smoke tests).
+- No third-party runtime dependencies.
+- History API routing with direct deep-link fallback to `index.html`.
+- Normalized SQLite tables for settings, days, topics, lessons, tasks, questions, attempts, mastery evidence, vocabulary, review history, revision queue, mock results, resources, and app state.
+- Service worker caches app shell and successful GET responses. No remote runtime dependency is required for authored lessons or the local database.
