@@ -3,20 +3,16 @@ set -Eeuo pipefail
 
 APP_HOME="${SAT_APP_HOME:-$HOME/.local/opt/sat-max}"
 DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/sat-command-center"
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sat-max"
-BUN_MARKER="$STATE_DIR/bun-installed-by-sat-max"
 SERVICE="sat-command-center.service"
 SERVICE_FILE="$HOME/.config/systemd/user/$SERVICE"
 
 fail(){ printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
-REMOVE_BUN=0
 ASSUME_YES=0
 for arg in "$@"; do
   case "$arg" in
     --yes|-y) ASSUME_YES=1 ;;
-    --remove-bun) REMOVE_BUN=1 ;;
-    *) fail "Unknown option: $arg (supported: --yes, --remove-bun)" ;;
+    *) fail "Unknown option: $arg (supported: --yes)" ;;
   esac
 done
 
@@ -24,12 +20,7 @@ done
 if [[ "$ASSUME_YES" -ne 1 ]]; then
   [[ -r /dev/tty ]] || fail "No interactive terminal. Rerun with --yes to confirm full removal."
   printf '%s\n' "This removes SAT Max, its user service, and ALL local SAT Max study data."
-  if [[ -f "$BUN_MARKER" ]]; then
-    printf '%s\n' "It will also remove Bun because SAT Max installed it."
-  elif [[ -x "$HOME/.bun/bin/bun" ]]; then
-    printf '%s\n' "Your Bun installation is not marked as SAT Max-managed and will be kept."
-    printf '%s\n' "Use --remove-bun only if you also want to delete ~/.bun."
-  fi
+  printf '%s\n' "Bun will NOT be changed or uninstalled."
   read -r -p "Continue? [y/N] " answer </dev/tty
   [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]] || { printf 'Cancelled. Nothing was removed.\n'; exit 0; }
 fi
@@ -56,17 +47,6 @@ case "$DATA_DIR" in
   *) fail "Refusing to remove unexpected data path: $DATA_DIR" ;;
 esac
 
-if [[ -f "$BUN_MARKER" || "$REMOVE_BUN" -eq 1 ]]; then
-  printf '==> Removing the user Bun installation at ~/.bun.\n'
-  rm -rf -- "$HOME/.bun"
-fi
-rm -f -- "$BUN_MARKER"
-rmdir "$STATE_DIR" 2>/dev/null || true
-
 printf '\nSAT Max has been uninstalled.\n'
-printf 'Removed: app, systemd user service, and local study database.\n'
-if [[ -d "$HOME/.bun" ]]; then
-  printf 'Kept: ~/.bun (shared or pre-existing Bun installation).\n'
-else
-  printf 'Removed: ~/.bun.\n'
-fi
+printf 'Removed: SAT Max app, systemd user service, and local study database.\n'
+printf 'Kept: Bun and all other applications and development tools.\n'
