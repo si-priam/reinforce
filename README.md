@@ -26,7 +26,7 @@ Run this command and confirm when prompted:
 curl -fsSL https://raw.githubusercontent.com/si-priam/reinforce/main/uninstall.sh | bash
 ```
 
-This removes the Rainforce application and its service, plus both the current study database and the preserved legacy SAT Max database backup. **Bun is always kept**, whether it was already installed or Rainforce installed it. Other applications and development tools are not touched.
+This removes the Rainforce application and its service, plus both the current study database and the preserved legacy database backup. **Bun is always kept**, whether it was already installed or Rainforce installed it. Other applications and development tools are not touched.
 
 **Warning:** Uninstalling deletes all locally stored Rainforce study progress and database contents. Back up the database first if you may want it later.
 
@@ -37,6 +37,6 @@ This removes the Rainforce application and its service, plus both the current st
 - **SQLite study data:** ~/.local/share/rainforce/rainforce.sqlite
 - **Service:** rainforce.service
 
-On the first update from SAT Max, the installer checkpoints and copies the old SQLite database into Rainforce, verifies the copy, and retains the original database as a backup. Study data is stored separately from application source and is preserved during updates. The server binds to loopback only. No cloud account, hosted database, analytics, or remote runtime is required.
+On the first update from an earlier installation, the installer checkpoints and copies the old SQLite database into Rainforce, verifies the copy, and retains the original database as a backup. Study data is stored separately from application source and is preserved during updates. The server binds to loopback only. No cloud account, hosted database, analytics, or remote runtime is required.
 
 See [the application README](rainforce/README.md) for the study plan, controls, backup and recovery, and known limitations.

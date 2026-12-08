@@ -1,3 +1,4 @@
+# The previous release stored its database here; retain this path for one-time migration.
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -15,7 +16,7 @@ if [[ -e "$NEW_DB_PATH" ]]; then
   exit 0
 fi
 if [[ ! -f "$LEGACY_DB_PATH" ]]; then
-  echo "No legacy SAT Max database found. Rainforce will create a new database."
+  echo "No previous-installation database found. Rainforce will create a new database."
   exit 0
 fi
 

@@ -14,6 +14,7 @@ command -v systemctl >/dev/null 2>&1 || { echo "systemctl is required for the us
 systemctl --user show-environment >/dev/null 2>&1 || { echo "Run this from a logged-in systemd user session." >&2; exit 1; }
 
 mkdir -p "$DATA_DIR" "$HOME/.config/systemd/user"
+# Stop the service name used by the previous application installation.
 systemctl --user disable --now sat-command-center.service >/dev/null 2>&1 || true
 export RAINFORCE_DB_PATH="$DB_PATH"
 "$ROOT/scripts/migrate-data.sh"

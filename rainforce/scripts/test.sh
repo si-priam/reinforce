@@ -9,7 +9,7 @@ CHECK_DIR="$(mktemp -d)"
 trap 'rm -rf "$CHECK_DIR"' EXIT
 bun build public/assets/app.js --target browser --outdir "$CHECK_DIR" >/dev/null
 
-# Exercise the one-time SAT Max -> Rainforce database migration using an isolated WAL database.
+# Exercise the previous-installation -> Rainforce database migration using an isolated WAL database.
 MIGRATION_HOME="$CHECK_DIR/migration-home"
 MIGRATION_DATA="$MIGRATION_HOME/data"
 LEGACY_DB="$MIGRATION_DATA/sat-command-center/sat.sqlite"

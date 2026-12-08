@@ -45,7 +45,7 @@ Open **http://127.0.0.1:4173**. Add the address as a bookmark or New Tab shortcu
 
 For an offline ZIP-based/manual install, extract the project to a stable location and run `./scripts/install.sh` after installing Bun yourself.
 
-The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The installed application is at `~/.local/opt/rainforce`; the SQLite database is at `~/.local/share/rainforce/rainforce.sqlite`. The installer migrates an existing `~/.local/share/sat-command-center/sat.sqlite` database and keeps the original file as a backup.
+The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The installed application is at `~/.local/opt/rainforce`; the SQLite database is at `~/.local/share/rainforce/rainforce.sqlite`. The installer detects and migrates the database from the previous application installation, verifies the copied database, and keeps the original file as a backup.
 
 ## Service controls
 

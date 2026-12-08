@@ -1,3 +1,4 @@
+# Previous-install paths and service identifiers are retained only for legacy cleanup.
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
@@ -22,7 +23,7 @@ done
 if [[ "$ASSUME_YES" -ne 1 ]]; then
   [[ -r /dev/tty ]] || fail "No interactive terminal. Rerun with --yes to confirm full removal."
   printf '%s\n' "This removes Rainforce, its user services, and Rainforce study data."
-  printf '%s\n' "It also removes the preserved SAT Max database backup from the old location."
+  printf '%s\n' "It also removes the preserved database backup from the previous installation."
   printf '%s\n' "Bun and all other applications and development tools will be kept."
   read -r -p "Continue? [y/N] " answer </dev/tty
   [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]] || { printf 'Cancelled. Nothing was removed.\n'; exit 0; }
