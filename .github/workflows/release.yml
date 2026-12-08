@@ -1,0 +1,49 @@
+name: Publish SAT Max Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "sat-command-center/**"
+      - ".github/workflows/release.yml"
+      - "install.sh"
+      - "README.md"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Build and verify the unified application
+        working-directory: sat-command-center
+        run: ./scripts/test.sh
+      - name: Create versioned release archive
+        id: package
+        run: |
+          VERSION="$(bun -e 'console.log(JSON.parse(await Bun.file("sat-command-center/package.json").text()).version)')"
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          mkdir -p dist
+          tar -cJf dist/SAT-Max-Command-Center.tar.xz sat-command-center
+          sha256sum dist/SAT-Max-Command-Center.tar.xz | awk '{print $1}' > dist/SAT-Max-Command-Center.tar.xz.sha256
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.package.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Release ${{ steps.package.outputs.tag }} already exists; skipping duplicate publication."
+            exit 0
+          fi
+          gh release create "${{ steps.package.outputs.tag }}" \
+            dist/SAT-Max-Command-Center.tar.xz \
+            dist/SAT-Max-Command-Center.tar.xz.sha256 \
+            --title "SAT Max ${{ steps.package.outputs.version }}" \
+            --generate-notes \
+            --target "${GITHUB_SHA}"
