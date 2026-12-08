@@ -6,8 +6,7 @@ on:
     paths:
       - "rainforce/**"
       - ".github/workflows/release.yml"
-      - "install.sh"
-      - "uninstall.sh"
+      - "scripts/**"
       - "README.md"
 
 permissions:
@@ -21,6 +20,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
+      - name: Validate installer scripts
+        run: bash -n scripts/install.sh scripts/uninstall.sh rainforce/scripts/install-from-source.sh rainforce/scripts/uninstall.sh
       - name: Build and verify Rainforce
         working-directory: rainforce
         run: ./scripts/test.sh
