@@ -1,4 +1,4 @@
-const SHELL_CACHE = "sat-command-center-shell-v2";
+const SHELL_CACHE = "sat-command-center-shell-v3";
 const DATA_CACHE = "sat-command-center-data-v1";
 const SHELL = ["/", "/index.html", "/assets/app.js", "/assets/styles.css", "/manifest.webmanifest", "/favicon.svg"];
 

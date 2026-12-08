@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createServer } from "node:http";
 import { TOPICS, QUESTIONS, DESMOS_LESSONS } from "../data/curriculum.ts";
 import { VOCABULARY } from "../data/vocabulary.ts";
 import { CAMPAIGN, DAY_PLAN, RESOURCES } from "../data/plan.ts";
+import { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS } from "../data/ielts.ts";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PUBLIC = join(ROOT, "public");
@@ -14,20 +14,13 @@ const home = process.env.HOME || process.cwd();
 const dataRoot = process.env.XDG_DATA_HOME || join(home, ".local", "share");
 const DATA_DIR = join(dataRoot, "sat-command-center");
 const DB_PATH = process.env.SAT_DB_PATH || join(DATA_DIR, "sat.sqlite");
-const IS_BUN = typeof Bun !== "undefined";
 
 await mkdir(DATA_DIR, { recursive: true });
-let db: any;
-if (IS_BUN) {
-  const { Database } = await import("bun:sqlite");
-  db = new Database(DB_PATH, { create: true });
-} else {
-  const { DatabaseSync } = await import("node:sqlite");
-  db = new DatabaseSync(DB_PATH);
-}
+const { Database } = await import("bun:sqlite");
+const db = new Database(DB_PATH, { create: true });
 
 db.exec("PRAGMA foreign_keys = ON;");
-if (!IS_BUN) db.exec("PRAGMA journal_mode = WAL;");
+db.exec("PRAGMA journal_mode = WAL;");
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
@@ -120,12 +113,80 @@ const byId = new Map(TOPICS.map((t:any) => [t.id, t]));
 const migration = db.prepare("INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES(1, ?)");
 migration.run(now());
 
+// Version 2 is additive: preserve SAT records, retire only the obsolete generated
+// drill rows, and add isolated IELTS assessment storage.
+if (!db.prepare("SELECT version FROM schema_migrations WHERE version=2").get()) {
+  const applyV2 = () => {
+    const taskColumns = db.prepare("PRAGMA table_info(tasks)").all();
+    if (!taskColumns.some((column:any) => column.name === "active")) {
+      db.exec("ALTER TABLE tasks ADD COLUMN active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1))");
+    }
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ielts_assessments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        assessment_date TEXT NOT NULL,
+        assessment_type TEXT NOT NULL CHECK(assessment_type IN ('listening','academic-reading','writing-task-1','writing-task-2','speaking','full-mock')),
+        title TEXT, provider TEXT, source_ref TEXT, evaluator TEXT, feedback TEXT,
+        duration_min INTEGER CHECK(duration_min IS NULL OR duration_min BETWEEN 1 AND 600),
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_ielts_assessments_date ON ielts_assessments(assessment_date DESC,id DESC);
+      CREATE TABLE IF NOT EXISTS ielts_assessment_scores (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        assessment_id INTEGER NOT NULL REFERENCES ielts_assessments(id) ON DELETE CASCADE,
+        component TEXT NOT NULL CHECK(component IN ('listening','academic-reading','writing-task-1','writing-task-2','speaking','writing','overall')),
+        band REAL CHECK(band IS NULL OR (band >= 0 AND band <= 9 AND band * 2 = CAST(band * 2 AS INTEGER))),
+        raw_correct INTEGER CHECK(raw_correct IS NULL OR raw_correct >= 0),
+        raw_total INTEGER CHECK(raw_total IS NULL OR raw_total >= 1),
+        duration_min INTEGER CHECK(duration_min IS NULL OR duration_min BETWEEN 1 AND 600),
+        feedback TEXT,
+        UNIQUE(assessment_id,component),
+        CHECK((raw_correct IS NULL) = (raw_total IS NULL)),
+        CHECK(raw_correct IS NULL OR raw_correct <= raw_total)
+      );
+      CREATE TABLE IF NOT EXISTS ielts_criterion_scores (
+        score_id INTEGER NOT NULL REFERENCES ielts_assessment_scores(id) ON DELETE CASCADE,
+        criterion_key TEXT NOT NULL CHECK(criterion_key IN ('task-achievement','task-response','coherence-cohesion','lexical-resource','grammatical-range-accuracy','fluency-coherence','pronunciation')),
+        band REAL NOT NULL CHECK(band >= 0 AND band <= 9 AND band * 2 = CAST(band * 2 AS INTEGER)),
+        PRIMARY KEY(score_id,criterion_key)
+      );
+    `);
+    // Keep old generated-drill completion as history, but remove those rows from
+    // the active calendar and free their order slots for fixed IELTS missions.
+    db.prepare("UPDATE tasks SET active=0,sort_order=999 WHERE kind='practice-extension'").run();
+    // Day 1 has elapsed in this campaign. Preserve later user day selections.
+    db.prepare("UPDATE app_state SET selected_day=2,updated_at=? WHERE id=1 AND selected_day=1").run(now());
+    db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(2,?)").run(now());
+  };
+  db.transaction(applyV2)();
+}
+
+// Version 3 completes the resource-tracking contract. Existing result rows receive
+// a default completed state; all columns are additive and safe on v1/v2 databases.
+if (!db.prepare("SELECT version FROM schema_migrations WHERE version=3").get()) {
+  const applyV3 = () => {
+    const columns = db.prepare("PRAGMA table_info(ielts_assessments)").all();
+    const additions:any[] = [
+      ["resource_url", "TEXT"],
+      ["book_edition", "TEXT"],
+      ["test_number", "TEXT"],
+      ["section_part", "TEXT"],
+      ["completion_state", "TEXT NOT NULL DEFAULT 'completed' CHECK(completion_state IN ('planned','completed','reviewed'))"]
+    ];
+    for (const [name, declaration] of additions) {
+      if (!columns.some((column:any) => column.name === name)) db.exec(`ALTER TABLE ielts_assessments ADD COLUMN ${name} ${declaration}`);
+    }
+    db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(3,?)").run(now());
+  };
+  db.transaction(applyV3)();
+}
+
 db.prepare(`INSERT OR IGNORE INTO settings(id, deadline, daily_target_hours, target_total, target_rw, target_math, acceptable_total, stretch_total, theme, text_size, density, updated_at)
 VALUES(1, ?, ?, ?, ?, ?, ?, ?, 'system', 'comfortable', 'standard', ?)`).run(
   CAMPAIGN.deadline, CAMPAIGN.dailyTargetHours, CAMPAIGN.targetTotal, CAMPAIGN.targetReadingWriting,
   CAMPAIGN.targetMath, CAMPAIGN.acceptableTotal, CAMPAIGN.stretchTotal, now()
 );
-db.prepare("INSERT OR IGNORE INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/',1,?)").run(now());
+db.prepare("INSERT OR IGNORE INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/',2,?)").run(now());
 
 const insertTopic = db.prepare(`INSERT OR IGNORE INTO topics(id,subject,domain,title,skills_json,prerequisites_json,summary,content_json)
 VALUES(?,?,?,?,?,?,?,?)`);
@@ -169,26 +230,31 @@ for (const plan of DAY_PLAN as any[]) {
   const reading = byId.get(plan.reading) as any;
   const isTaper = plan.day === 19;
   const isCheckpoint = Boolean(plan.mock);
-  const tasks = [
+  const isIeltsMockDay = plan.day === 12;
+  const tasks:any[] = [
     ...(plan.day===1?[{kind:"orientation",title:"Digital SAT orientation · format, modules, and navigation",description:"Learn the current section timing, module structure, two-stage routing, flag/review limits, and no-penalty guessing rule. This is instruction, not a diagnostic test.",topic:null,href:"/resources",minutes:25,priority:0,optional:false}]:[]),
-    {kind:"lesson",title:isTaper?`Math recall · ${math.title}`:`Math · ${math.title}`,description:isTaper?"Use short retrieval prompts and one representative example. Do not start new material on the final day.":`Learn the concept from foundations, study the worked example, then complete the checkpoint. ${plan.focus}`,topic:plan.math,href:`/math/${slug(math.domain)}/${plan.math}/${isTaper?"advanced":"foundation"}`,minutes:isTaper?35:isCheckpoint?80:90,priority:1,optional:false},
-    {kind:"lesson",title:isTaper?`Reading & Writing recall · ${reading.title}`:`Reading & Writing · ${reading.title}`,description:isTaper?"Recall the core evidence or grammar rule and complete a short check. No heavy new content.":`Read the concise explanation, inspect the worked example, and complete the skill checkpoint.`,topic:plan.reading,href:`/reading/${slug(reading.domain)}/${plan.reading}/${isTaper?"advanced":"foundation"}`,minutes:isTaper?35:isCheckpoint?80:90,priority:1,optional:false},
+    {kind:"lesson",title:isTaper?`Math recall · ${math.title}`:`Math · ${math.title}`,description:isTaper?"Use short retrieval prompts and one representative example. Do not start new material on the final day.":`Learn the concept from foundations, study the worked example, then complete the checkpoint. ${plan.focus}`,topic:plan.math,href:`/math/${slug(math.domain)}/${plan.math}/${isTaper?"advanced":"foundation"}`,minutes:isTaper?35:isCheckpoint?80:isIeltsMockDay?70:90,priority:1,optional:false},
+    {kind:"lesson",title:isTaper?`Reading & Writing recall · ${reading.title}`:`Reading & Writing · ${reading.title}`,description:isTaper?"Recall the core evidence or grammar rule and complete a short check. No heavy new content.":"Read the concise explanation, inspect the worked example, and complete the skill checkpoint.",topic:plan.reading,href:`/reading/${slug(reading.domain)}/${plan.reading}/${isTaper?"advanced":"foundation"}`,minutes:isTaper?35:isCheckpoint?80:isIeltsMockDay?70:90,priority:1,optional:false},
     isTaper ? {kind:"practice",title:"Short mixed retrieval set",description:"Complete a brief, low-pressure set across both sections. Stop while fresh; this is consolidation, not a final cramming session.",topic:plan.math,href:`/practice?math=${plan.math}&reading=${plan.reading}`,minutes:30,priority:2,optional:false}
-      : plan.mock ? {kind:"mock",title:`Official Bluebook Practice Test ${plan.mock}`,description:`Complete one official full-length adaptive test in Bluebook. Use your approved physical device; do not use a virtual machine. Take the official break and record the section scores afterward.`,topic:null,href:`/mocks/day-${plan.day}`,minutes:144,priority:0,optional:false}
-      : {kind:"practice",title:"Mixed practice · Math + Reading & Writing",description:`Attempt original SAT-style questions for today's two anchor topics. Use Learning Mode first, then an untimed or timed set as accuracy allows.`,topic:plan.math,href:`/practice?math=${plan.math}&reading=${plan.reading}`,minutes:plan.day===1?95:120,priority:2,optional:false},
-    {kind:"vocabulary",title:isTaper?"Vocabulary · fast recall review":"Academic vocabulary · 20 new words",description:isTaper?"Review the week's most uncertain words. Do not add a large new memorization burden today.":`Study today's 20 words in sentence context, then retrieve earlier words that are due. Mark each as Known, Unsure, or Missed. Exposure is not mastery.`,topic:null,href:`/vocabulary/day-${String(plan.day).padStart(2,"0")}`,minutes:isTaper?25:isCheckpoint?40:45,priority:2,optional:false},
-    {kind:"revision",title:isTaper?"Final recall · formulas, grammar, and personal error patterns":plan.mock ? "Mock review · record scores and identify priorities" : "Spaced revision · due topics and vocabulary",description:isTaper?"Review your own notebook, core formulas, grammar rules, and only the highest-value recurring errors. Protect recovery.":plan.mock ? "Use the official score report, record section and domain information, then select the two or three highest-impact priorities. Do not invent a scaled score." : "Retrieve key rules and formulas from topics due for review. Prioritize missed or uncertain material; do not re-read entire lessons by default.",topic:null,href:plan.mock?"/mocks":"/revision",minutes:isTaper?45:isCheckpoint?80:75,priority:2,optional:false},
+      : plan.mock ? {kind:"mock",title:`Official Bluebook Practice Test ${plan.mock}`,description:`Complete one official full-length adaptive test in Bluebook. Use your approved physical device; do not use a virtual machine. Take the official break and record the section scores afterward. This checkpoint does not reorder the fixed curriculum.`,topic:null,href:`/mocks/day-${plan.day}`,minutes:144,priority:0,optional:false}
+      : {kind:"practice",title:"Mixed practice · Math + Reading & Writing",description:"Attempt original SAT-style questions for today's two anchor topics. Use Learning Mode first, then an untimed or timed set as accuracy allows.",topic:plan.math,href:`/practice?math=${plan.math}&reading=${plan.reading}`,minutes:plan.day===1?95:isIeltsMockDay?45:plan.day===18?120:110,priority:2,optional:false},
+    {kind:"vocabulary",title:isTaper?"Vocabulary · fast recall review":"Academic vocabulary · 20 new words",description:isTaper?"Review the week's most uncertain words. Do not add a large new memorization burden today.":"Study today's 20 words in sentence context, then retrieve earlier words that are due. Mark each as Known, Unsure, or Missed. Exposure is not mastery.",topic:null,href:`/vocabulary/day-${String(plan.day).padStart(2,"0")}`,minutes:isTaper?25:isCheckpoint?40:isIeltsMockDay?25:45,priority:2,optional:false},
+    {kind:"revision",title:isTaper?"Final recall · formulas, grammar, and personal notes":plan.mock?"Mock review · record scores and factual observations":"Spaced revision · due topics and vocabulary",description:isTaper?"Review your own notebook, core formulas, grammar rules, and only the highest-value recurring errors. Protect recovery.":plan.mock?"Record the official score report and factual domain information. The remaining curriculum and mission order stay fixed.":"Retrieve key rules and formulas from topics due for review. Prioritise missed or uncertain material; do not re-read entire lessons by default.",topic:null,href:plan.mock?"/mocks":"/revision",minutes:isTaper?45:plan.day===15?110:isCheckpoint?80:isIeltsMockDay?35:75,priority:2,optional:false},
   ];
   if (plan.desmos !== undefined && plan.desmos !== null && !isTaper) {
     const d = DESMOS_LESSONS[plan.desmos] as any;
     tasks.push({kind:"desmos",title:`Desmos mini-course · ${d.title.replace(/^\d+\. /,"")}`,description:d.body,topic:null,href:`/desmos/${d.id}`,minutes:isCheckpoint?26:30,priority:3,optional:plan.day>7});
   }
   if (isTaper) {
-    tasks.push({kind:"taper",title:"Final taper · light recall and recovery",description:"Review your own notebook, key formulas, grammar rules, and error patterns. Keep practice short. Do not begin a new heavy topic or trade away sleep.",topic:null,href:"/revision",minutes:60,priority:1,optional:false});
-  } else {
-    tasks.push({kind:"practice-extension",title:"Targeted drill · close one weak-skill gap",description:"Use the analytics or today's checkpoint to choose one weakness. Work a short, focused set; do not repeat questions mechanically.",topic:plan.reading,href:"/practice",minutes:isCheckpoint?30:30,priority:2,optional:false});
+    tasks.push({kind:"taper",title:"Final taper · light recall and recovery",description:"Review your own notebook, key formulas, grammar rules, and feedback notes. Keep practice short. Do not begin a new heavy topic or trade away sleep.",topic:null,href:"/revision",minutes:60,priority:1,optional:false});
   }
-  tasks.forEach((task:any,idx:number)=>insertTask.run(`d${String(plan.day).padStart(2,"0")}-${task.kind}-${idx+1}`,plan.day,idx+1,task.kind,task.title,task.description,task.topic,task.href,task.minutes,task.priority,task.optional?1:0));
+  // Each IELTS activity is statically authored in data/ielts.ts. It replaces
+  // the former generated 30-minute drill slot instead of stacking on top.
+  const ieltsMissions = (IELTS_MISSIONS as readonly any[]).filter(m => m.day === plan.day);
+  for (const mission of ieltsMissions) {
+    tasks.push({id:mission.id,kind:mission.kind||"ielts",title:mission.title,description:mission.description,topic:null,href:mission.kind==="ielts-mock"?"/ielts/mission/day-12":mission.kind==="ielts-review"?"/ielts/assessments":`/ielts/mission/day-${String(mission.day).padStart(2,"0")}`,minutes:mission.minutes,priority:mission.kind==="ielts-mock"?1:2,optional:false});
+  }
+  tasks.forEach((task:any,idx:number)=>insertTask.run(task.id||`d${String(plan.day).padStart(2,"0")}-${task.kind}-${idx+1}`,plan.day,idx+1,task.kind,task.title,task.description,task.topic,task.href,task.minutes,task.priority,task.optional?1:0));
 }
 
 const insertVocab = db.prepare("INSERT OR IGNORE INTO vocabulary(day_num,word,definition,example) VALUES(?,?,?,?)");
@@ -209,14 +275,107 @@ const parseBody = async (req:Request) => {
 const all = (sql:string,...args:any[]) => db.prepare(sql).all(...args);
 const get = (sql:string,...args:any[]) => db.prepare(sql).get(...args);
 const run = (sql:string,...args:any[]) => db.prepare(sql).run(...args);
+const runTransaction = (fn:()=>void) => db.transaction(fn)();
+const IELTS_TYPES = ["listening","academic-reading","writing-task-1","writing-task-2","speaking","full-mock"] as const;
+const IELTS_COMPONENTS = ["listening","academic-reading","writing-task-1","writing-task-2","speaking","writing","overall"] as const;
+const validBand = (value:any) => value===null || value===undefined || (typeof value==="number" && Number.isFinite(value) && value>=0 && value<=9 && Number.isInteger(value*2));
+const cleanOptionalText = (value:any,max:number) => value===undefined||value===null||value===""?null:String(value).trim().slice(0,max);
+const validateIeltsPayload = (body:any) => {
+  if (!body || typeof body!=="object" || Array.isArray(body)) return "Assessment payload must be an object.";
+  if (Object.keys(body).some((key:string)=>/(essay|audio|recording|transcript)/i.test(key))) return "Essay bodies, transcripts, and audio/recording data are not accepted.";
+  const type=String(body.type||"");
+  if (!(IELTS_TYPES as readonly string[]).includes(type)) return "Choose a valid IELTS assessment type.";
+  const date=String(body.assessmentDate||"");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || new Date(`${date}T00:00:00Z`).toISOString().slice(0,10)!==date) return "Enter a valid assessment date.";
+  const duration=body.durationMin===undefined||body.durationMin===null||body.durationMin===""?null:Number(body.durationMin);
+  if (duration!==null && (!Number.isInteger(duration)||duration<1||duration>600)) return "Duration must be between 1 and 600 minutes.";
+  const completionState=String(body.completionState||"completed");
+  if (!["planned","completed","reviewed"].includes(completionState)) return "Choose planned, completed, or reviewed status.";
+  const resourceUrl=String(body.resourceUrl||"").trim();
+  if (resourceUrl) { try { const parsed=new URL(resourceUrl); if (!["http:","https:"].includes(parsed.protocol)) return "Resource URL must use HTTPS or HTTP."; } catch { return "Enter a valid resource URL."; } }
+  for (const key of ["title","provider","sourceRef","evaluator","feedback","bookEdition","testNumber","sectionPart"]) {
+    if (body[key]!==undefined && body[key]!==null && typeof body[key]!=="string") return `${key} must be text.`;
+  }
+  if (!Array.isArray(body.scores)) return "Assessment scores must be an array.";
+  if (completionState==="planned" && body.scores.length===0) return null;
+  if (completionState!=="planned" && body.scores.length===0) return "Enter the manually assessed band values before marking this activity complete.";
+  const scoreComponents=body.scores.map((score:any)=>String(score?.component||""));
+  if (new Set(scoreComponents).size!==scoreComponents.length) return "Each assessment component can appear only once.";
+  const expected:string[]=type==="full-mock"?["listening","academic-reading","writing","speaking","overall"]:[type];
+  if (expected.some(component=>!scoreComponents.includes(component)) || scoreComponents.some((component:string)=>!expected.includes(component))) return type==="full-mock"?"A full mock requires Listening, Academic Reading, Writing, Speaking, and overall bands.":"The score component must match the assessment type.";
+  for (const score of body.scores) {
+    if (!(IELTS_COMPONENTS as readonly string[]).includes(String(score.component))) return "Invalid score component.";
+    if (!validBand(score.band) || score.band===null || score.band===undefined || score.band==="") return "Enter a manual IELTS band from 0 to 9 in half-band increments.";
+    const rawCorrect=score.rawCorrect===undefined||score.rawCorrect===null||score.rawCorrect===""?null:Number(score.rawCorrect);
+    const rawTotal=score.rawTotal===undefined||score.rawTotal===null||score.rawTotal===""?null:Number(score.rawTotal);
+    if ((rawCorrect===null)!==(rawTotal===null) || (rawCorrect!==null && (rawTotal===null||!Number.isInteger(rawCorrect)||!Number.isInteger(rawTotal)||rawCorrect<0||rawTotal<1||rawCorrect>rawTotal))) return "Raw correct and total must be valid non-negative/positive whole numbers, with correct not exceeding total.";
+    if (rawCorrect!==null && !["listening","academic-reading"].includes(score.component)) return "Raw correct/total counts are only supported for Listening and Academic Reading.";
+    if (score.criteria!==undefined && !Array.isArray(score.criteria)) return "Criterion scores must be an array.";
+    const allowed=(IELTS_CRITERIA as any)[type] || [];
+    const criteria=score.criteria||[];
+    const keys=criteria.map((c:any)=>String(c?.criterion||""));
+    if (new Set(keys).size!==keys.length) return "Each assessment criterion can appear only once.";
+    if (criteria.some((c:any)=>!allowed.includes(c.criterion)||!validBand(c.band)||c.band===null||c.band===undefined)) return "Criterion scores must use the four criteria for this IELTS activity and a 0–9 half-band value.";
+    if (allowed.length && score.component===type && criteria.length>allowed.length) return "Too many criterion scores were supplied.";
+  }
+  return null;
+};
+const listIeltsAssessments = () => all("SELECT * FROM ielts_assessments ORDER BY assessment_date DESC,id DESC").map((assessment:any) => ({
+  id:assessment.id,
+  assessmentDate:assessment.assessment_date,
+  type:assessment.assessment_type,
+  title:assessment.title,
+  provider:assessment.provider,
+  sourceRef:assessment.source_ref,
+  resourceUrl:assessment.resource_url,
+  bookEdition:assessment.book_edition,
+  testNumber:assessment.test_number,
+  sectionPart:assessment.section_part,
+  completionState:assessment.completion_state,
+  evaluator:assessment.evaluator,
+  feedback:assessment.feedback,
+  durationMin:assessment.duration_min,
+  createdAt:assessment.created_at,
+  updatedAt:assessment.updated_at,
+  scores:all("SELECT * FROM ielts_assessment_scores WHERE assessment_id=? ORDER BY CASE component WHEN 'listening' THEN 1 WHEN 'academic-reading' THEN 2 WHEN 'writing-task-1' THEN 3 WHEN 'writing-task-2' THEN 4 WHEN 'speaking' THEN 5 WHEN 'writing' THEN 6 ELSE 7 END",assessment.id).map((score:any) => ({
+    component:score.component,
+    band:score.band,
+    rawCorrect:score.raw_correct,
+    rawTotal:score.raw_total,
+    durationMin:score.duration_min,
+    feedback:score.feedback,
+    criteria:all("SELECT criterion_key AS criterion,band FROM ielts_criterion_scores WHERE score_id=? ORDER BY criterion_key",score.id)
+  }))
+}));
+const saveIeltsAssessment = (body:any,id:number|null=null) => {
+  const assessmentDate=String(body.assessmentDate);
+  const type=String(body.type);
+  const values=[assessmentDate,type,cleanOptionalText(body.title,160),cleanOptionalText(body.provider,120),cleanOptionalText(body.sourceRef,240),cleanOptionalText(body.evaluator,120),cleanOptionalText(body.feedback,3000),body.durationMin===""||body.durationMin===undefined||body.durationMin===null?null:Number(body.durationMin),cleanOptionalText(body.resourceUrl,500),cleanOptionalText(body.bookEdition,120),cleanOptionalText(body.testNumber,60),cleanOptionalText(body.sectionPart,100),String(body.completionState||"completed")];
+  const write=()=>{
+    let assessmentId=id;
+    if (assessmentId===null) {
+      const result=run("INSERT INTO ielts_assessments(assessment_date,assessment_type,title,provider,source_ref,evaluator,feedback,duration_min,resource_url,book_edition,test_number,section_part,completion_state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",...values,now(),now());
+      assessmentId=Number(result.lastInsertRowid);
+    } else {
+      run("UPDATE ielts_assessments SET assessment_date=?,assessment_type=?,title=?,provider=?,source_ref=?,evaluator=?,feedback=?,duration_min=?,resource_url=?,book_edition=?,test_number=?,section_part=?,completion_state=?,updated_at=? WHERE id=?",...values,now(),assessmentId);
+      run("DELETE FROM ielts_assessment_scores WHERE assessment_id=?",assessmentId);
+    }
+    for (const score of body.scores) {
+      const result=run("INSERT INTO ielts_assessment_scores(assessment_id,component,band,raw_correct,raw_total,duration_min,feedback) VALUES(?,?,?,?,?,?,?)",assessmentId,score.component,Number(score.band),score.rawCorrect===""||score.rawCorrect===undefined||score.rawCorrect===null?null:Number(score.rawCorrect),score.rawTotal===""||score.rawTotal===undefined||score.rawTotal===null?null:Number(score.rawTotal),score.durationMin===""||score.durationMin===undefined||score.durationMin===null?null:Number(score.durationMin),cleanOptionalText(score.feedback,1500));
+      const scoreId=Number(result.lastInsertRowid);
+      for (const criterion of (score.criteria||[])) run("INSERT INTO ielts_criterion_scores(score_id,criterion_key,band) VALUES(?,?,?)",scoreId,criterion.criterion,Number(criterion.band));
+    }
+    return assessmentId;
+  };
+  let resultId:number|null=null;
+  runTransaction(()=>{resultId=write();});
+  return resultId;
+};
 const stats = () => {
-  const taskCounts = get("SELECT COUNT(*) AS total, SUM(completed) AS completed FROM tasks");
+  const taskCounts = get("SELECT COUNT(*) AS total, SUM(completed) AS completed FROM tasks WHERE active=1");
   const attempts = get("SELECT COUNT(*) AS total, SUM(correct) AS correct FROM attempts");
   const masteryCounts = all("SELECT status,COUNT(*) AS count FROM mastery GROUP BY status");
-  const weak = all(`SELECT t.id,t.title,t.subject,t.domain,m.attempt_count,m.correct_count,
-    ROUND(100.0*m.correct_count/NULLIF(m.attempt_count,0),1) AS accuracy
-    FROM mastery m JOIN topics t ON t.id=m.topic_id WHERE m.attempt_count>=3
-    ORDER BY accuracy ASC,m.attempt_count DESC LIMIT 5`);
+
   const mocks = all("SELECT id,planned_day,test_date,rw_score,math_score,total_score,domain_results_json,notes,submitted_at FROM mock_tests ORDER BY id");
   const due = all("SELECT r.topic_id,t.title,t.subject,t.domain,r.next_due,r.interval_days FROM revision_queue r JOIN topics t ON t.id=r.topic_id WHERE r.next_due<=? ORDER BY r.next_due",now());
   const vocabDue = get("SELECT COUNT(*) AS count FROM vocabulary WHERE next_review IS NOT NULL AND next_review<=?",now());
@@ -228,7 +387,7 @@ const stats = () => {
     tasks:{total:Number(taskCounts?.total||0),completed:Number(taskCounts?.completed||0)},
     attempts:{total:Number(attempts?.total||0),correct:Number(attempts?.correct||0),accuracy:attempts?.total?Math.round(100*attempts.correct/attempts.total):null},
     mastery:Object.fromEntries(masteryCounts.map((x:any)=>[x.status,Number(x.count)])),
-    weakTopics:weak,mocks:mocks.map((m:any)=>({...m,domainResults:JSON.parse(m.domain_results_json||"{}") })),
+    mocks:mocks.map((m:any)=>({...m,domainResults:JSON.parse(m.domain_results_json||"{}") })),
     dueTopics:due,vocabDue:Number(vocabDue?.count||0),attemptGroups,
   };
 };
@@ -245,12 +404,12 @@ const topicRows = () => all(`SELECT t.*,m.status AS mastery_status,m.attempt_cou
 async function api(req:Request,url:URL):Promise<Response> {
   const path=url.pathname;
   try {
-    if (path==="/api/health" && req.method==="GET") return json({ok:true,host:HOST,dbPath:DB_PATH,runtime:IS_BUN?"bun":"node-compat",topicCount:TOPICS.length,questionCount:QUESTIONS.length,vocabularyCount:VOCABULARY.length});
+    if (path==="/api/health" && req.method==="GET") return json({ok:true,host:HOST,dbPath:DB_PATH,runtime:"bun",topicCount:TOPICS.length,questionCount:QUESTIONS.length,vocabularyCount:VOCABULARY.length});
     if (path==="/api/bootstrap" && req.method==="GET") {
       const settings=get("SELECT * FROM settings WHERE id=1");
       const state=get("SELECT * FROM app_state WHERE id=1");
       const days=all("SELECT * FROM days ORDER BY day_num").map((d:any)=>({
-        ...d, tasks:all("SELECT * FROM tasks WHERE day_num=? ORDER BY sort_order",d.day_num).map((t:any)=>({...t,completed:Boolean(t.completed),optional:Boolean(t.optional)}))
+        ...d, tasks:all("SELECT * FROM tasks WHERE day_num=? AND active=1 ORDER BY sort_order",d.day_num).map((t:any)=>({...t,completed:Boolean(t.completed),optional:Boolean(t.optional)}))
       }));
       const vocabDay=Number(url.searchParams.get("day")||state.selected_day||currentDay());
       const vocab=all("SELECT id,day_num,word,definition,example,status,next_review,last_review,correct_streak FROM vocabulary WHERE day_num=? ORDER BY id",vocabDay);
@@ -258,7 +417,7 @@ async function api(req:Request,url:URL):Promise<Response> {
       const topics=topicRows();
       const resources=all("SELECT * FROM resources ORDER BY kind,name");
       const desmos=all("SELECT * FROM desmos_lessons ORDER BY sort_order");
-      return json({campaign:CAMPAIGN,settings,state:{...state,selected_day:Number(state.selected_day)},todayDay:currentDay(),days,topics,vocabulary:{day:vocabDay,words:vocab,due:dueVocab},resources,desmos,stats:stats()});
+      return json({campaign:CAMPAIGN,settings,state:{...state,selected_day:Number(state.selected_day)},todayDay:currentDay(),days,topics,vocabulary:{day:vocabDay,words:vocab,due:dueVocab},resources,desmos,ielts:{pillars:IELTS_PILLARS,actions:IELTS_ACTIONS,missions:IELTS_MISSIONS,resources:IELTS_RESOURCES,lessons:IELTS_LESSONS},stats:stats()});
     }
     if (path.startsWith("/api/topic/") && req.method==="GET") {
       const id=decodeURIComponent(path.split("/").at(-1)||"");
@@ -294,11 +453,21 @@ async function api(req:Request,url:URL):Promise<Response> {
     if (path==="/api/analytics" && req.method==="GET") {
       return json({stats:stats(),topics:topicRows(),attemptsByDay:all("SELECT substr(created_at,1,10) AS date,COUNT(*) AS attempts,SUM(correct) AS correct FROM attempts GROUP BY substr(created_at,1,10) ORDER BY date"),attemptsBySubject:all(`SELECT t.subject,COUNT(a.id) AS attempts,SUM(a.correct) AS correct FROM attempts a JOIN topics t ON t.id=a.topic_id GROUP BY t.subject`)});
     }
-    if (path==="/api/recovery" && req.method==="GET") {
-      const items=all(`SELECT id,day_num,kind,title,description,topic_id,href,estimate_min,priority,optional FROM tasks
-        WHERE completed=0 AND optional=0 AND day_num<? ORDER BY priority ASC,day_num ASC,sort_order ASC LIMIT 8`,currentDay())
-        .map((t:any)=>({...t,reason:t.kind==="lesson"?"Prerequisite / core learning task":t.kind==="vocabulary"?"Daily retrieval target":"Unfinished high-priority mission"}));
-      return json({items,policy:"Original calendar dates and mock checkpoints remain fixed. Essential carryover is ranked; optional enrichment is deferred instead of doubling tomorrow's load."});
+    if (path==="/api/ielts/assessments" && req.method==="GET") {
+      return json({assessments:listIeltsAssessments()});
+    }
+    if (path==="/api/ielts/assessments" && req.method==="POST") {
+      const body=await parseBody(req); const validation=validateIeltsPayload(body); if(validation) return err(validation);
+      const id=saveIeltsAssessment(body);
+      return json({ok:true,assessment:listIeltsAssessments().find((item:any)=>item.id===id)},201);
+    }
+    if (path.startsWith("/api/ielts/assessments/") && (req.method==="PUT"||req.method==="DELETE")) {
+      const id=Number(path.split("/").at(-1)); if(!Number.isInteger(id)||id<1) return err("Assessment ID is invalid.");
+      if(!get("SELECT id FROM ielts_assessments WHERE id=?",id)) return err("IELTS assessment not found.",404);
+      if(req.method==="DELETE") { run("DELETE FROM ielts_assessments WHERE id=?",id); return json({ok:true}); }
+      const body=await parseBody(req); const validation=validateIeltsPayload(body); if(validation) return err(validation);
+      saveIeltsAssessment(body,id);
+      return json({ok:true,assessment:listIeltsAssessments().find((item:any)=>item.id===id)});
     }
     if (path==="/api/settings" && req.method==="PATCH") {
       const body=await parseBody(req);
@@ -315,13 +484,13 @@ async function api(req:Request,url:URL):Promise<Response> {
       return json({ok:true,settings:get("SELECT * FROM settings WHERE id=1")});
     }
     if (path==="/api/state/route" && req.method==="POST") {
-      const body=await parseBody(req); const route=String(body.route||"/").slice(0,500); const day=Math.max(1,Math.min(19,Number(body.selectedDay)||1)); const anchor=body.anchor?String(body.anchor).slice(0,180):null;
+      const body=await parseBody(req); const route=String(body.route||"/").slice(0,500); const day=Math.max(1,Math.min(19,Number(body.selectedDay)||2)); const anchor=body.anchor?String(body.anchor).slice(0,180):null;
       run("UPDATE app_state SET last_route=?,selected_day=?,last_anchor=?,updated_at=? WHERE id=1",route,day,anchor,now());
       return json({ok:true});
     }
     if (path.startsWith("/api/tasks/") && req.method==="POST") {
       const id=decodeURIComponent(path.split("/").at(-1)||""); const body=await parseBody(req);
-      const complete=body.completed!==false; const task=get("SELECT * FROM tasks WHERE id=?",id); if(!task) return err("Task not found.",404);
+      const complete=body.completed!==false; const task=get("SELECT * FROM tasks WHERE id=? AND active=1",id); if(!task) return err("Task not found.",404);
       run("UPDATE tasks SET completed=?,completed_at=? WHERE id=?",complete?1:0,complete?now():null,id);
       if (complete && task.kind==="lesson" && task.topic_id) {
         run("UPDATE mastery SET status=CASE WHEN status='not-started' THEN 'learned' ELSE status END,lesson_completed_at=COALESCE(lesson_completed_at,?) WHERE topic_id=?",now(),task.topic_id);
@@ -428,13 +597,12 @@ async function api(req:Request,url:URL):Promise<Response> {
         for(const row of body.tables.settings||[]) if(row.id===1) run("UPDATE settings SET deadline=?,daily_target_hours=?,target_total=?,target_rw=?,target_math=?,acceptable_total=?,stretch_total=?,theme=?,text_size=?,density=?,updated_at=? WHERE id=1",row.deadline,row.daily_target_hours,row.target_total,row.target_rw,row.target_math,row.acceptable_total,row.stretch_total,row.theme,row.text_size,row.density,now());
         for(const row of body.tables.app_state||[]) if(row.id===1) run("UPDATE app_state SET last_route=?,selected_day=?,last_anchor=?,updated_at=? WHERE id=1",row.last_route,row.selected_day,row.last_anchor,now());
       };
-      if(IS_BUN) db.transaction(transaction)(); else db.exec("BEGIN IMMEDIATE");
-      if(!IS_BUN) { try { transaction(); db.exec("COMMIT"); } catch(e) { db.exec("ROLLBACK"); throw e; } }
+      db.transaction(transaction)();
       return json({ok:true,message:"Backup imported. Reloaded local progress and settings."});
     }
     if (path==="/api/reset" && req.method==="POST") {
       const body=await parseBody(req); if(body.confirm!=="RESET STUDY PROGRESS") return err("Confirmation text did not match.");
-      db.exec("DELETE FROM attempts; DELETE FROM vocabulary_reviews; DELETE FROM revision_queue; UPDATE tasks SET completed=0,completed_at=NULL; UPDATE mastery SET status='not-started',lesson_completed_at=NULL,attempt_count=0,correct_count=0,hard_attempts=0,last_practice_at=NULL,mastered_at=NULL,evidence_json='{}'; UPDATE vocabulary SET status='new',next_review=NULL,last_review=NULL,correct_streak=0; UPDATE mock_tests SET rw_score=NULL,math_score=NULL,total_score=NULL,domain_results_json='{}',notes=NULL,submitted_at=NULL;");
+      db.exec("DELETE FROM attempts; DELETE FROM vocabulary_reviews; DELETE FROM revision_queue; DELETE FROM ielts_assessments; UPDATE tasks SET completed=0,completed_at=NULL; UPDATE mastery SET status='not-started',lesson_completed_at=NULL,attempt_count=0,correct_count=0,hard_attempts=0,last_practice_at=NULL,mastered_at=NULL,evidence_json='{}'; UPDATE vocabulary SET status='new',next_review=NULL,last_review=NULL,correct_streak=0; UPDATE mock_tests SET rw_score=NULL,math_score=NULL,total_score=NULL,domain_results_json='{}',notes=NULL,submitted_at=NULL;");
       return json({ok:true});
     }
     return err("API endpoint not found.",404);
@@ -464,23 +632,6 @@ async function fetchHandler(req:Request):Promise<Response> {
   }
 }
 
-if(IS_BUN) {
-  Bun.serve({hostname:HOST,port:PORT,fetch:fetchHandler});
-} else {
-  const server=createServer(async(req:any,res:any)=>{
-    const chunks:Uint8Array[]=[];
-    for await (const chunk of req) chunks.push(chunk);
-    const body=chunks.length?Buffer.concat(chunks):undefined;
-    const headers=new Headers();
-    for(const [key,value] of Object.entries(req.headers)) if(value) headers.set(key,Array.isArray(value)?value.join(", "):String(value));
-    const request=new Request(`http://${HOST}:${PORT}${req.url||"/"}`,{method:req.method||"GET",headers,...(body?{body,duplex:"half" as any}:{})});
-    try {
-      const response=await fetchHandler(request); res.statusCode=response.status;
-      response.headers.forEach((v,k)=>res.setHeader(k,v));
-      res.end(Buffer.from(await response.arrayBuffer()));
-    } catch(e:any) { res.statusCode=500; res.end(e?.message||"Internal server error"); }
-  });
-  server.listen(PORT,HOST,()=>console.log(`SAT Command Center listening at http://${HOST}:${PORT} (Node compatibility mode)`));
-}
-
+Bun.serve({hostname:HOST,port:PORT,fetch:fetchHandler});
+console.log(`SAT Command Center listening at http://${HOST}:${PORT} (Bun)`);
 console.log(`Database: ${DB_PATH}`);

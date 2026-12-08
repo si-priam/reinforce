@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A local-first 19-day Digital SAT learning command center.",
+  "description": "A local-first SAT + IELTS Academic learning command center.",
   "scripts": {
     "build": "bun run scripts/build.ts",
     "start": "bun run server/index.ts",
