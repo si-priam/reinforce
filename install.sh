@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-RAW="https://raw.githubusercontent.com/si-priam/sat-max/main"
+RELEASE_ASSETS="https://github.com/si-priam/sat-max/releases/latest/download"
 APP_HOME="${SAT_APP_HOME:-$HOME/.local/opt/sat-max}"
 APP_DIR="$APP_HOME/sat-command-center"
 SERVICE="sat-command-center.service"
@@ -25,8 +25,8 @@ mkdir -p "$APP_HOME" "$DATA_DIR"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/sat-max.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 step "Downloading the SAT Max application."
-curl -fsSL "$RAW/SAT-Max-Command-Center.tar.xz" -o "$TMP/app.tar.xz"
-curl -fsSL "$RAW/SAT-Max-Command-Center.tar.xz.sha256" -o "$TMP/app.sha256"
+curl -fL "$RELEASE_ASSETS/SAT-Max-Command-Center.tar.xz" -o "$TMP/app.tar.xz"
+curl -fL "$RELEASE_ASSETS/SAT-Max-Command-Center.tar.xz.sha256" -o "$TMP/app.sha256"
 EXPECTED="$(awk 'NR==1 {print $1}' "$TMP/app.sha256")"
 [[ "$EXPECTED" =~ ^[a-fA-F0-9]{64}$ ]] || fail "The published checksum file is invalid."
 ACTUAL="$(sha256sum "$TMP/app.tar.xz" | awk '{print $1}')"
