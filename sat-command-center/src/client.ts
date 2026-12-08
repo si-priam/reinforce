@@ -1,3 +1,4 @@
+// @ts-nocheck -- this file is intentionally shipped verbatim as browser JavaScript.
 const $ = (selector, root=document) => root.querySelector(selector);
 const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
@@ -5,10 +6,10 @@ const dateLabel = (s) => s ? new Date(`${s}T00:00:00`).toLocaleDateString(undefi
 const dateLong = (s) => s ? new Date(`${s}T00:00:00`).toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"}) : "";
 const minutes = (n) => n ? `${n} min` : "";
 const domainSlug = (s) => String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
-const icons = {home:"⌂",plan:"▦",math:"∑",reading:"Aa",vocab:"▤",practice:"✓",mocks:"◷",revision:"↻",analytics:"▥",resources:"↗",settings:"⚙"};
+const icons = {home:"⌂",plan:"▦",math:"∑",reading:"Aa",vocab:"▤",practice:"✓",mocks:"◷",revision:"↻",analytics:"▥",resources:"↗",settings:"⚙",ielts:"IELTS"};
 
 const state = {
-  data:null, route:location.pathname+location.search, selectedDay:1, saveStatus:"saved", revealVocab:new Set(),
+  data:null, route:location.pathname+location.search, selectedDay:2, saveStatus:"saved", revealVocab:new Set(), ieltsAssessments:[], assessmentEditingId:null,
   topicData:null, questionList:[], practiceIndex:0, practiceMode:"learning", selectedAnswer:null,
   hints:0, showSolution:false, feedback:null, questionFilters:{subject:"",domain:"",difficulty:""},
   activeExam:null, examResult:null, mockForm:1, toastTimer:null
@@ -33,7 +34,7 @@ function setSave(status) {
   if(node){node.className=`save-state ${status}`;node.innerHTML=`<span class="save-dot"></span>${status==="saving"?"Saving…":status==="failed"?"Save failed":"Saved locally"}`;}
 }
 async function refresh(day=null) {
-  try { const suffix=day===null?"":`?day=${day}`; state.data=await api(`/api/bootstrap${suffix}`); state.selectedDay=Number(state.data.state.selected_day||day||1); applyPreferences(); }
+  try { const suffix=day===null?"":`?day=${day}`; state.data=await api(`/api/bootstrap${suffix}`); state.ieltsAssessments=(await api("/api/ielts/assessments")).assessments||[]; state.selectedDay=Number(state.data.state.selected_day||day||2); applyPreferences(); }
   catch(e){toast(`Could not load local data: ${e.message}`,"error");setSave("failed");}
 }
 function applyPreferences() {
@@ -60,7 +61,7 @@ function go(path,replace=false) {
 window.addEventListener("popstate",()=>{state.route=location.pathname+location.search;state.topicData=null;render();saveRoute();});
 
 function link(path,label,extra="") { return `<a data-link href="${esc(path)}" ${extra}>${label}</a>`; }
-function external(url,label) { return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}<span class="external-arrow">↗</span></a>`; }
+function externalLink(url,label) { return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${label}<span class="external-arrow">↗</span></a>`; }
 function badge(text,kind="neutral") { return `<span class="badge badge-${kind}">${esc(text)}</span>`; }
 function progressBar(value,max=100,small=false) {const pct=max?Math.max(0,Math.min(100,value/max*100)):0;return `<div class="progress-track ${small?"small":""}"><span style="width:${pct}%"></span></div>`;}
 function statCard(label,value,sub,icon="·") {return `<div class="stat-card"><div class="stat-icon">${icon}</div><div class="stat-value">${value}</div><div class="stat-label">${label}</div><div class="stat-sub">${sub||""}</div></div>`;}
@@ -70,15 +71,15 @@ function topicById(id) {return state.data?.topics?.find(t=>t.id===id);}
 function allTasks() {return (state.data?.days||[]).flatMap(d=>d.tasks);}
 function getTask(id) {return allTasks().find(t=>t.id===id);}
 function getDay(day) {return state.data?.days?.find(d=>Number(d.day_num)===Number(day));}
-function nextTask(day=state.selectedDay) {const d=getDay(day);return d?.tasks?.find(t=>!t.completed)||allTasks().find(t=>!t.completed)||null;}
+function nextTask(day=state.selectedDay) {const d=getDay(day);return d?.tasks?.find(t=>!t.completed)||null;}
 function sidebar() {
   const sections=[
     ["WORKSPACE",[["/","Home","home"],["/plan","19-Day Plan","plan"]]],
-    ["LEARN",[["/math","Mathematics","math"],["/reading","Reading & Writing","reading"],["/vocabulary","Vocabulary","vocab"],["/desmos","Desmos Mini-course","practice"]]],
+    ["LEARN",[["/math","Mathematics","math"],["/reading","Reading & Writing","reading"],["/ielts","IELTS Academic","ielts"],["/vocabulary","Vocabulary","vocab"],["/desmos","Desmos Mini-course","practice"]]],
     ["PRACTICE",[["/practice","Practice Engine","practice"],["/mocks","Mock Tests","mocks"],["/revision","Revision Center","revision"]]],
     ["INSIGHTS",[["/analytics","Analytics","analytics"],["/resources","Resources","resources"]]],
   ];
-  return `<aside class="sidebar"><a class="brand" data-link href="/"><span class="brand-mark">S</span><span><b>SAT</b><small>COMMAND CENTER</small></span></a><div class="sidebar-campaign"><span class="eyebrow">PRIVATE STUDY SYSTEM</span><div class="campaign-line"><strong>19-day sprint</strong>${badge(`${state.data?.stats?.tasks?.completed||0}/${state.data?.stats?.tasks?.total||0}`)}</div>${progressBar(state.data?.stats?.tasks?.completed||0,state.data?.stats?.tasks?.total||1,true)}</div>${sections.map(([title,items])=>`<div class="nav-group"><div class="nav-label">${title}</div>${items.map(([path,label,ic])=>`<a class="nav-link ${activePath(path)?"active":""}" data-link href="${path}"><span class="nav-icon">${icons[ic]}</span><span>${label}</span></a>`).join("")}</div>`).join("")}<div class="sidebar-bottom"><a class="nav-link ${activePath("/settings")?"active":""}" data-link href="/settings"><span class="nav-icon">${icons.settings}</span><span>Settings & Data</span></a><div class="local-chip"><span class="local-dot"></span><span>Local-only storage</span></div></div></aside>`;
+  return `<aside class="sidebar"><a class="brand" data-link href="/"><span class="brand-mark">S</span><span><b>SAT MAX</b><small>UNIFIED STUDY SYSTEM</small></span></a><div class="sidebar-campaign"><span class="eyebrow">PRIVATE STUDY SYSTEM</span><div class="campaign-line"><strong>19-day sprint</strong>${badge(`${state.data?.stats?.tasks?.completed||0}/${state.data?.stats?.tasks?.total||0}`)}</div>${progressBar(state.data?.stats?.tasks?.completed||0,state.data?.stats?.tasks?.total||1,true)}</div>${sections.map(([title,items])=>`<div class="nav-group"><div class="nav-label">${title}</div>${items.map(([path,label,ic])=>`<a class="nav-link ${activePath(path)?"active":""}" data-link href="${path}"><span class="nav-icon">${icons[ic]}</span><span>${label}</span></a>`).join("")}</div>`).join("")}<div class="sidebar-bottom"><a class="nav-link ${activePath("/settings")?"active":""}" data-link href="/settings"><span class="nav-icon">${icons.settings}</span><span>Settings & Data</span></a><div class="local-chip"><span class="local-dot"></span><span>Local-only storage</span></div></div></aside>`;
 }
 function activePath(path) {
   const current=location.pathname;
@@ -86,33 +87,31 @@ function activePath(path) {
   return current===path || current.startsWith(path+"/") || (path==="/math"&&current.startsWith("/math/")) || (path==="/reading"&&current.startsWith("/reading/"));
 }
 function topbar(title,subtitle="") {
-  return `<header class="topbar"><div class="topbar-title"><div class="eyebrow">DIGITAL SAT · DECEMBER 2026</div><h1>${title}</h1>${subtitle?`<p>${subtitle}</p>`:""}</div><div class="topbar-right"><div id="save-state" class="save-state ${state.saveStatus}"><span class="save-dot"></span>${state.saveStatus==="failed"?"Save failed":state.saveStatus==="saving"?"Saving…":"Saved locally"}</div><button class="icon-button" data-action="theme-toggle" title="Toggle theme" aria-label="Toggle theme">◐</button><button class="avatar" data-link href="/settings" aria-label="Open settings">S</button></div></header>`;
+  return `<header class="topbar"><div class="topbar-title"><div class="eyebrow">SAT + IELTS ACADEMIC · DECEMBER 2026</div><h1>${title}</h1>${subtitle?`<p>${subtitle}</p>`:""}</div><div class="topbar-right"><div id="save-state" class="save-state ${state.saveStatus}"><span class="save-dot"></span>${state.saveStatus==="failed"?"Save failed":state.saveStatus==="saving"?"Saving…":"Saved locally"}</div><button class="icon-button" data-action="theme-toggle" title="Toggle theme" aria-label="Toggle theme">◐</button><button class="avatar" data-link href="/settings" aria-label="Open settings">S</button></div></header>`;
 }
 function layout(title,subtitle,content) {return `${sidebar()}<main class="main-shell">${topbar(title,subtitle)}<section class="page-content">${content}</section><footer class="app-footer"><span>Private by design · Stored in local SQLite</span><span>${link("/resources","Official references")} · ${link("/settings","Backup & settings")}</span></footer></main>`;}
 function pageHeading(kicker,title,description,actions="") {return `<div class="page-heading"><div><div class="eyebrow">${kicker}</div><h2>${title}</h2><p>${description}</p></div>${actions?`<div class="heading-actions">${actions}</div>`:""}</div>`;}
 function emptyState(title,body,action="") {return `<div class="empty-state"><div class="empty-orbit">○</div><h3>${title}</h3><p>${body}</p>${action}</div>`;}
 
 function renderHome() {
-  const d=getDay(state.selectedDay)||getDay(state.data.todayDay)||getDay(1);
+  const d=getDay(state.selectedDay)||getDay(state.data.todayDay)||getDay(2);
   const tasks=d?.tasks||[];
-  const carryover=allTasks().filter(t=>Number(t.day_num)<Number(d.day_num)&&!t.completed&&!t.optional)
-    .sort((a,b)=>Number(a.priority)-Number(b.priority)||Number(a.day_num)-Number(b.day_num));
-  const next=carryover[0]||tasks.find(t=>!t.completed)||allTasks().find(t=>!t.completed);
+  const next=tasks.find(t=>!t.completed)||null;
   const done=tasks.filter(t=>t.completed).length;
   const s=state.data.stats; const progress=percent(done,tasks.length);
   const remaining=tasks.filter(t=>!t.completed).length;
   const deadline=state.data.settings.deadline;
-  return layout("Command Center","Your next task first. The calendar stays fixed; the order of unfinished work can adapt.",`
+  return layout("Command Center","Your fixed daily missions first. Past days remain historical; no automatic catch-up or mission reshuffling.",`
     <div class="hero-grid">
       <section class="hero-panel"><div class="hero-topline"><span class="eyebrow">DAY ${String(d.day_num).padStart(2,"0")} / 19 · ${esc(d.phase.toUpperCase())}</span>${badge(d.mock_number?`CHECKPOINT ${d.mock_number}`:dateLabel(d.date),d.mock_number?"accent":"neutral")}</div>
-        <h2>${d.mock_number?`Practice test ${d.mock_number}: measure, then adjust.`:esc(d.focus)}</h2>
+        <h2>${d.mock_number?`Practice test ${d.mock_number}: record the result.`:esc(d.focus)}</h2>
         <p>${dateLong(d.date)} · ${remaining} mission${remaining===1?"":"s"} remaining · No fixed start times.</p>
         <div class="hero-actions">${next?`<a class="button button-primary" data-link href="/task/${next.id}">Continue next mission <span>→</span></a>`:link("/plan","Review the day",'class="button button-primary"')}<a class="button button-quiet" data-link href="/plan">Open 19-day plan</a></div>
         <div class="hero-progress"><div><span>Today's mission progress</span><strong>${done}/${tasks.length}</strong></div>${progressBar(done,tasks.length)}</div>
       </section>
       <section class="target-panel"><div class="target-panel-top"><span class="eyebrow">PERSONAL TARGET</span><span class="target-ring">1590</span></div><div class="target-score"><strong>${state.data.settings.target_total}</strong><span>/ 1600</span></div><p>Target score · not a prediction</p><div class="target-split"><div><span>Reading & Writing</span><b>${state.data.settings.target_rw}</b></div><div><span>Math</span><b>${state.data.settings.target_math}</b></div></div><div class="target-note">Stretch ${state.data.settings.stretch_total} · acceptable ${state.data.settings.acceptable_total}</div></section>
     </div>
-    ${carryover.length?`<section class="panel recovery-panel"><div class="panel-header"><div><div class="eyebrow">ADAPTIVE RECOVERY</div><h3>${carryover.length} essential task${carryover.length===1?"":"s"} carried forward</h3></div>${badge("Priority sorted","warning")}</div><p class="muted">The original calendar, Day 8/15 checkpoints, and final taper stay fixed. Complete the highest-priority carryover first; optional enrichment is deferred rather than stacked onto tomorrow.</p><div class="recovery-list">${carryover.slice(0,5).map(t=>`<div class="compact-row"><span>${link(`/task/${t.id}`,esc(t.title))}<small>Day ${t.day_num} · ${t.estimate_min} min</small></span>${badge(t.kind,"neutral")}</div>`).join("")}</div></section>`:""}
+
     <div class="section-row"><div><div class="eyebrow">TODAY'S WORK</div><h2>Mission queue</h2></div><div class="day-selector"><button class="small-icon-button" data-action="day-prev" aria-label="Previous day">‹</button><span>Day ${d.day_num}</span><button class="small-icon-button" data-action="day-next" aria-label="Next day">›</button></div></div>
     <div class="mission-layout"><div class="mission-list">${tasks.map((t,i)=>taskRow(t,i)).join("")||emptyState("No missions found","Reload the application to reseed the local plan.")}</div>
       <div class="side-stack"><div class="mini-card"><div class="mini-card-head"><span class="eyebrow">CAMPAIGN PROGRESS</span><b>${percent(s.tasks.completed,s.tasks.total)}%</b></div>${progressBar(s.tasks.completed,s.tasks.total)}<div class="mini-metrics"><span>${s.tasks.completed} complete</span><span>${s.tasks.total-s.tasks.completed} remaining</span></div><div class="muted tiny">Deadline · ${dateLabel(deadline)}<br/>Preparation window · Dec 7–25</div></div>
@@ -173,6 +172,7 @@ async function renderTopicPage(subject,id,page) {
   `);
 }
 function taskInstructions(task) {
+  if(String(task.kind).startsWith("ielts")) return ["Open the IELTS Academic page in SAT Max and review the listed action references.","Complete the actual Listening, Academic Reading, Writing, or Speaking response on an approved external IELTS resource, Cambridge material, paper, or with a tutor. SAT Max does not host or score the test.","Use the time guidance and checklist for the activity. For Writing and Speaking, keep the response outside SAT Max; do not upload essays or recordings.","Return to the assessment tracker and enter only the date, source/test reference, manually reported band, optional raw correct/total where relevant, and feedback.","A recorded score is monitoring data only. It does not change future missions, the curriculum order, or revision scheduling."];
   if(task.kind==="orientation") return ["Read the official Digital SAT structure page in the Resources Library.","Learn the section lengths: Reading and Writing 64 minutes / 54 questions; Math 70 minutes / 44 questions.","Understand two-stage module routing: Module 1 performance determines whether Module 2 is harder or easier; difficulty does not change question by question.","Learn that flags can be reviewed only within the active module before it closes, and that unanswered questions should be guessed because there is no penalty.","Open Bluebook Test Preview from the official practice hub to learn the interface. This is not a scored diagnostic."];
   if(task.kind==="mock") return ["Open the official College Board practice hub and launch a full-length Bluebook test.","Complete both Reading and Writing modules, then both Math modules, using the official application.","Review the score report and domain insights.","Enter only the section scores shown in the official report on the Mock Tests page."];
   if(task.kind==="vocabulary") return ["Open today's 20 words and read the example context.","Use reveal cards to retrieve the meaning before checking the definition.","Mark Known, Unsure, or Missed; earlier due words will return automatically."];
@@ -251,7 +251,7 @@ function renderExamResult() {
 }
 function renderMocks() {
   const mocks=state.data.stats.mocks;
-  return layout("Mock Tests","Two official Bluebook checkpoints. Store only scores shown on the official score report.",`${pageHeading("CHECKPOINTS","Measure once, adjust intelligently.","The app does not create a full-length adaptive Bluebook test. Launch the official test in Bluebook, then record its reported section scores here.",external("https://satsuite.collegeboard.org/practice","Open official practice hub"))}<div class="mock-grid">${mocks.map(m=>`<article class="mock-card ${m.submitted_at?"has-result":""}"><div class="mock-card-top">${badge(`DAY ${m.planned_day}`,"accent")}<span>${dateLabel(m.test_date)}</span></div><h3>Official Bluebook Practice Test ${m.id}</h3><p>${m.id===1?"Baseline checkpoint after the first complete content pass.":"Comparison checkpoint after targeted correction."}</p>${m.submitted_at?`<div class="mock-total"><strong>${m.total_score}</strong><span>/1600</span></div><div class="mock-split"><div><span>Reading & Writing</span><b>${m.rw_score}</b></div><div><span>Math</span><b>${m.math_score}</b></div></div><small class="muted">Recorded ${new Date(m.submitted_at).toLocaleString()}</small>`:`<div class="mock-empty">No score recorded yet. Do not enter an estimate.</div>`}<button class="button ${m.submitted_at?"button-secondary":"button-primary"}" data-action="mock-form" data-id="${m.id}">${m.submitted_at?"Edit recorded scores":"Record score report"}</button></article>`).join("")}</div>
+  return layout("Mock Tests","Two official Bluebook checkpoints. Store only scores shown on the official score report.",`${pageHeading("CHECKPOINTS","Measure and record the result.","The app does not create a full-length adaptive Bluebook test. Launch the official test in Bluebook, record its reported section scores, and keep the remaining curriculum order fixed.",externalLink("https://satsuite.collegeboard.org/practice","Open official practice hub"))}<div class="mock-grid">${mocks.map(m=>`<article class="mock-card ${m.submitted_at?"has-result":""}"><div class="mock-card-top">${badge(`DAY ${m.planned_day}`,"accent")}<span>${dateLabel(m.test_date)}</span></div><h3>Official Bluebook Practice Test ${m.id}</h3><p>${m.id===1?"Baseline checkpoint after the first complete content pass.":"Comparison checkpoint within the fixed consolidation sequence."}</p>${m.submitted_at?`<div class="mock-total"><strong>${m.total_score}</strong><span>/1600</span></div><div class="mock-split"><div><span>Reading & Writing</span><b>${m.rw_score}</b></div><div><span>Math</span><b>${m.math_score}</b></div></div><small class="muted">Recorded ${new Date(m.submitted_at).toLocaleString()}</small>`:`<div class="mock-empty">No score recorded yet. Do not enter an estimate.</div>`}<button class="button ${m.submitted_at?"button-secondary":"button-primary"}" data-action="mock-form" data-id="${m.id}">${m.submitted_at?"Edit recorded scores":"Record score report"}</button></article>`).join("")}</div>
     <div id="mock-entry" class="panel mock-entry"><div class="eyebrow">RECORD OFFICIAL RESULT</div><h3>Enter a Bluebook score report</h3><p>Choose the checkpoint and enter the two section scores exactly as displayed. Domain insights are optional notes, not guessed scaled scores.</p><form id="mock-form"><label>Checkpoint<select name="id"><option value="1">Day 8 · Practice Test 1</option><option value="2">Day 15 · Practice Test 2</option></select></label><div class="form-grid"><label>Reading & Writing score<input type="number" name="rwScore" min="200" max="800" step="10" placeholder="200–800" required /></label><label>Math score<input type="number" name="mathScore" min="200" max="800" step="10" placeholder="200–800" required /></label></div><label>Domain observations (optional)<textarea name="notes" rows="3" placeholder="Only record what the official score report or your review supports."></textarea></label><button class="button button-primary" type="submit">Save score report</button></form></div>
   `);
 }
@@ -272,7 +272,7 @@ function renderAnalytics() {
     <div class="analytics-kpis">${statCard("Tasks completed",`${s.tasks.completed}/${s.tasks.total}`,`${percent(s.tasks.completed,s.tasks.total)}% of mission items`,"✓")}${statCard("Question accuracy",s.attempts.total?`${s.attempts.accuracy}%`:"—",s.attempts.total?`${s.attempts.correct} correct / ${s.attempts.total} attempts`:"No attempts recorded","%")}${statCard("Topics mastered",`${mastered}/${total}`,"Requires practice + retention evidence","◆")}${statCard("Reviews due",`${s.dueTopics.length+s.vocabDue}`,`${s.dueTopics.length} topics · ${s.vocabDue} words`,"↻")}</div>
     <div class="analytics-grid"><section class="panel"><div class="eyebrow">TOPIC STATUS</div><h3>Learned · Practised · Mastered</h3><div class="stacked-progress"><div class="stack-segment learned" style="width:${percent(learned,total)}%"></div><div class="stack-segment practiced" style="width:${percent(practiced,total)}%"></div><div class="stack-segment mastered" style="width:${percent(mastered,total)}%"></div></div><div class="legend-list"><span><i class="legend-dot learned"></i>Learned <b>${learned}</b></span><span><i class="legend-dot practiced"></i>Practised <b>${practiced}</b></span><span><i class="legend-dot mastered"></i>Mastered <b>${mastered}</b></span><span><i class="legend-dot not-started"></i>Not started <b>${s.mastery["not-started"]||0}</b></span></div><p class="tiny muted">The chart shows status counts, not the learner's predicted score.</p></section>
       <section class="panel"><div class="eyebrow">SECTION TARGETS</div><h3>Target split</h3><div class="target-progress-row"><div><span>Reading & Writing</span><b>${state.data.settings.target_rw}/800</b></div>${progressBar(state.data.settings.target_rw,800)}</div><div class="target-progress-row"><div><span>Math</span><b>${state.data.settings.target_math}/800</b></div>${progressBar(state.data.settings.target_math,800)}</div><p class="tiny muted">Targets are aspirations. This app does not infer scaled scores from raw accuracy.</p></section>
-      <section class="panel analytics-wide"><div class="eyebrow">WEAKNESS TRACKER</div><h3>Lowest observed topic accuracy</h3>${s.weakTopics.length?s.weakTopics.map(t=>`<div class="weak-row"><div><b>${esc(t.title)}</b><small>${esc(t.subject)} · ${esc(t.domain)} · n=${t.attempt_count}</small></div><strong>${t.accuracy}%</strong></div>`).join(""):`<p class="muted">At least three attempts per topic are needed before a weakness ranking is shown.</p>`}</section>
+      <section class="panel analytics-wide"><div class="panel-header"><div><div class="eyebrow">IELTS ACADEMIC · SEPARATE SCORE SCALE</div><h3>IELTS assessment history</h3><p class="tiny muted">Manual 0–9 bands are displayed separately from SAT 200–800 scores. No combined score or predicted band.</p></div>${link("/ielts/assessments","Open IELTS tracker",'class="text-link"')}</div>${state.ieltsAssessments.length?state.ieltsAssessments.slice(0,5).map(a=>`<div class="evidence-row"><div><b>${esc(a.title||a.type.replaceAll("-"," "))}</b><small>${esc(a.assessmentDate)} · ${esc(a.provider||"Source not entered")}</small></div><span>${a.scores.map(x=>`${esc(x.component)} ${x.band}`).join(" · ")}</span></div>`).join(""):`<p class="muted">No IELTS records yet. External practice results can be entered manually.</p>`}</section>
       <section class="panel analytics-wide"><div class="eyebrow">MOCK HISTORY</div><h3>Official score report comparison</h3><div class="mock-history">${s.mocks.map(m=>`<div><b>Day ${m.planned_day}</b><span>${m.submitted_at?`${m.total_score}/1600`:"Not recorded"}</span><small>${m.submitted_at?`R&W ${m.rw_score} · Math ${m.math_score}`:"Use Bluebook, then record the result"}</small></div>`).join("")}</div></section>
     </div>
     <section class="panel analytics-attempts"><div class="panel-header"><div><div class="eyebrow">PRACTICE HISTORY</div><h3>Grouped performance evidence</h3><p class="tiny muted">Aggregate only. This is not a per-question error diary.</p></div><span class="tiny muted">${s.attemptGroups.length} grouped records</span></div><div class="filters-row analytics-filter-grid">
@@ -286,18 +286,109 @@ function renderAnalytics() {
     <section class="panel topic-evidence"><div class="panel-header"><div><div class="eyebrow">SKILL MAP</div><h3>All mapped topics</h3></div><div class="filters-row"><select id="analytics-subject"><option value="">All sections</option><option>Math</option><option>Reading & Writing</option></select><select id="analytics-status"><option value="">All statuses</option><option value="not-started">Not started</option><option value="learned">Learned</option><option value="practised">Practised</option><option value="mastered">Mastered</option></select></div></div><div class="topic-evidence-list">${topics.map(t=>`<div class="evidence-row" data-subject="${esc(t.subject)}" data-status="${esc(t.mastery.status)}"><div>${link(topicPath(t),esc(t.title))}<small>${esc(t.domain)} · ${esc(t.subject)}</small></div><span>${t.mastery.attempts||0} attempts</span>${badge(t.mastery.status.replace("not-started","not started"),t.mastery.status==="mastered"?"success":"neutral")}</div>`).join("")}</div></section>
   `);
 }
+const ieltsModules = {
+  listening:{title:"Listening",pillarIds:["listening"],description:"Predict answer types, recognise question formats, follow connected speech, and review transcripts after attempting external audio."},
+  reading:{title:"Academic Reading",pillarIds:["academic-reading"],description:"Skim passage structure, scan for details, trace paraphrases, distinguish False from Not Given, and practise all three passages externally."},
+  writing:{title:"Writing",pillarIds:["writing-task-1","writing-task-2"],description:"Plan Task 1 reports and Task 2 essays, then write externally or on paper. SAT Max stores manual scores and feedback, not essay bodies."},
+  speaking:{title:"Speaking",pillarIds:["speaking"],description:"Practise Parts 1–3, cue cards, pronunciation, fluency, and unscripted follow-ups with a partner, tutor, or external resource."}
+};
+const criterionLabels={"task-achievement":"Task Achievement","task-response":"Task Response","coherence-cohesion":"Coherence and Cohesion","lexical-resource":"Lexical Resource","grammatical-range-accuracy":"Grammatical Range and Accuracy","fluency-coherence":"Fluency and Coherence","pronunciation":"Pronunciation"};
+function ieltsResourceCards(resources) {
+  return `<div class="resource-grid">${resources.map(r=>`<article class="resource-card"><div class="resource-top">${badge(r.access,r.access.includes("Free")?"success":"neutral")}<span class="tiny muted">${esc(r.kind)}</span></div><h3>${externalLink(r.url,esc(r.name))}</h3><p>${esc(r.supports)}</p><div class="resource-recommendation">${esc(r.recommended)}</div></article>`).join("")}</div>`;
+}
+function renderIeltsOverview() {
+  const data=state.data.ielts; const count=state.ieltsAssessments.length;
+  const modules=Object.entries(ieltsModules);
+  const pillarCards=data.pillars.map(p=>{
+    const actions=data.actions.filter(a=>a.pillarId===p.id);
+    return `<details class="ielts-pillar"><summary><span><b>${esc(p.title)}</b><small>${actions.length} reference actions · ${actions.map(a=>a.decision).reduce((acc,x)=>{acc[x]=(acc[x]||0)+1;return acc;},{} )&&Object.entries(actions.reduce((acc,x)=>{acc[x.decision]=(acc[x.decision]||0)+1;return acc;},{})).map(([k,v])=>`${v} ${k}`).join(" · ")}</small></span><span>＋</span></summary><p>${esc(p.description)}</p><div class="ielts-action-list">${actions.map(a=>`<div class="ielts-action-row"><div><b>${esc(a.title)}</b><small>${esc(a.learningIntent)}</small></div>${badge(a.decision,"neutral")}</div>`).join("")}</div></details>`;
+  }).join("");
+  return layout("IELTS Academic","One integrated curriculum inside SAT Max. Real test responses happen externally; results are entered manually.",`${pageHeading("IELTS ACADEMIC","Learn here. Practise externally. Track honestly.","The 64-action map documents curriculum coverage. It does not create 64 extra features or daily missions.",`${link("/ielts/assessments","Open score tracker",'class="button button-primary"')}`)}
+    <div class="ielts-notice"><b>Assessment boundary</b><p>SAT Max provides lessons, checklists, external resources, fixed missions, and manual result tracking. It does not host official IELTS tests, grade essays, record speech, or predict bands.</p></div>
+    <div class="ielts-module-grid">${modules.map(([id,m])=>`<a class="ielts-module-card" data-link href="/ielts/${id}"><span class="eyebrow">IELTS MODULE</span><h3>${esc(m.title)}</h3><p>${esc(m.description)}</p><span class="text-link">Open module →</span></a>`).join("")}</div>
+    <section class="panel ielts-mock-panel"><div><div class="eyebrow">FIXED CALENDAR</div><h3>December 18 · Full IELTS Academic mock</h3><p>Complete the authentic mock on an approved external resource or Cambridge material. Return to record four component bands and the manually reported overall band.</p></div><div class="heading-actions">${link("/ielts/mission/day-12","Open Day 12 mission",'class="button button-secondary"')}${link("/ielts/assessments","Enter mock result",'class="button button-primary"')}</div></section>
+    <section class="panel"><div class="panel-header"><div><div class="eyebrow">CURRICULUM COVERAGE</div><h3>8 pillars · ${data.actions.length} reference actions</h3></div><span class="tiny muted">Reuse · Extend · New · Adapt</span></div><div class="ielts-pillar-list">${pillarCards}</div></section>
+    <section class="panel"><div class="panel-header"><div><div class="eyebrow">RESOURCE CATALOGUE</div><h3>Official and partner practice</h3><p class="tiny muted">Free sample practice is labelled separately from paid Cambridge books.</p></div><span>${data.resources.length} resources</span></div>${ieltsResourceCards(data.resources)}</section>
+    <div class="ielts-score-shortcut">${badge(`${count} recorded assessment${count===1?"":"s"}`,count?"success":"neutral")} ${link("/ielts/assessments","View or edit manual IELTS results",'class="text-link"')}</div>
+  `);
+}
+function renderIeltsModule(moduleId) {
+  const module=ieltsModules[moduleId]; if(!module)return renderIeltsOverview();
+  const pillars=state.data.ielts.pillars.filter(p=>module.pillarIds.includes(p.id));
+  const actions=state.data.ielts.actions.filter(a=>module.pillarIds.includes(a.pillarId));
+  const resources=state.data.ielts.resources.filter(r=>moduleId==="writing"?r.supports.toLowerCase().includes("writing")||r.supports.toLowerCase().includes("four skills"):r.supports.toLowerCase().includes(moduleId==="reading"?"academic reading":moduleId));
+  const missionDays=[...new Set(actions.map(a=>a.missionDay))].sort((a,b)=>a-b);
+  const lessons=(state.data.ielts.lessons||[]).filter(lesson=>lesson.module===moduleId);
+  const lessonCards=lessons.map(lesson=>`<article class="ielts-lesson-card"><div class="eyebrow">GUIDED LESSON</div><h3>${esc(lesson.title)}</h3><p>${esc(lesson.principle)}</p><div class="ielts-lesson-example"><b>Example</b><p>${esc(lesson.example)}</p></div><h4>Apply it</h4><ol>${lesson.checklist.map(item=>`<li>${esc(item)}</li>`).join("")}</ol><p class="tiny muted"><b>Timing:</b> ${esc(lesson.timeGuidance)}</p></article>`).join("");
+  return layout(`IELTS · ${module.title}`,"Guided lessons and external authentic practice. No in-app test engine.",`${pageHeading("IELTS MODULE",esc(module.title),esc(module.description),`${link("/ielts/assessments","Record result",'class="button button-primary"')}`)}
+    <section class="panel"><div class="panel-header"><div><div class="eyebrow">LEARN FIRST</div><h3>Lessons and worked examples</h3><p class="tiny muted">Use these explanations before opening an external practice task.</p></div><span>${lessons.length} lessons</span></div><div class="ielts-lesson-grid">${lessonCards||`<p class="muted">No lesson content is assigned to this module.</p>`}</div></section>
+    ${pillars.map(p=>`<section class="panel"><div class="panel-header"><div><div class="eyebrow">CURRICULUM PILLAR</div><h3>${esc(p.title)}</h3><p class="tiny muted">${esc(p.description)}</p></div><span>${actions.filter(a=>a.pillarId===p.id).length} actions</span></div><div class="ielts-action-list">${actions.filter(a=>a.pillarId===p.id).map(a=>`<div class="ielts-action-row"><div><b>${esc(a.title)}</b><small>${esc(a.learningIntent)}<br/>${esc(a.integrationTarget)}</small></div><div>${badge(a.decision,"neutral")}<small>Day ${a.missionDay}</small></div></div>`).join("")}</div></section>`).join("")}
+    <section class="panel"><div class="panel-header"><div><div class="eyebrow">FIXED MISSIONS</div><h3>Where this module appears in the plan</h3></div></div><div class="ielts-mission-links">${missionDays.map(day=>{const m=state.data.ielts.missions.find(x=>x.day===day);return `<div class="compact-row"><span><b>Day ${day}</b><small>${esc(m?.title||"IELTS activity")}</small></span>${link(`/ielts/mission/day-${String(day).padStart(2,"0")}`,"Open mission →",'class="text-link"')}</div>`;}).join("")}</div></section>
+    <section class="panel"><div class="eyebrow">EXTERNAL PRACTICE</div><h3>Approved practice resources</h3>${ieltsResourceCards(resources.length?resources:state.data.ielts.resources)}</section>
+  `);
+}
+function renderIeltsMission(day) {
+  const missions=state.data.ielts.missions.filter(m=>m.day===day);
+  if(!missions.length)return layout("IELTS mission","",emptyState("No IELTS mission on this day","The SAT checkpoint and taper dates are protected. Open the 19-day plan for the fixed schedule.",link("/plan","Open fixed plan",'class="button button-secondary"')));
+  const actions=new Map(state.data.ielts.actions.map(a=>[a.id,a]));
+  return layout(`IELTS · Day ${day}`,"This mission is fixed in the shared SAT Max calendar. Do the response externally.",`${pageHeading("FIXED MISSION",`December ${String(6+day).padStart(2,"0")} · Day ${day}`,"Review the mapped learning actions, open an approved practice source, then record only manually assessed results.",`${link("/ielts/assessments","Assessment tracker",'class="button button-primary"')}`)}
+    ${missions.map(m=>`<section class="panel ielts-mission-detail"><div class="panel-header"><div><div class="eyebrow">${m.kind==="ielts-mock"?"FULL MOCK · EXTERNAL":m.kind==="ielts-review"?"SCORE ENTRY / FEEDBACK":"GUIDED LEARNING"}</div><h3>${esc(m.title)}</h3></div>${badge(`${m.minutes} min`,"neutral")}</div><p>${esc(m.description)}</p><div class="eyebrow">MAPPED ACTIONS</div><div class="ielts-action-chips">${(m.actionIds||[]).map(id=>{const a=actions.get(id);return a?`<span>${esc(a.title)}</span>`:"";}).join("")||`<span>Light review of previously learned material</span>`}</div><div class="ielts-mission-actions">${link("/ielts/listening","Listening",'class="button button-quiet"')}${link("/ielts/reading","Academic Reading",'class="button button-quiet"')}${link("/ielts/writing","Writing",'class="button button-quiet"')}${link("/ielts/speaking","Speaking",'class="button button-quiet"')}</div></section>`).join("")}
+    <section class="panel"><div class="eyebrow">APPROVED EXTERNAL SOURCES</div><h3>Launch a practice resource</h3>${ieltsResourceCards(state.data.ielts.resources.filter(r=>["ielts-official-samples","idp-bangladesh-practice","bc-academic-practice","cambridge-ielts-prep"].includes(r.id)))}</section>
+    <div class="ielts-notice"><b>Do not store responses here.</b><p>For Writing and Speaking, keep the essay/audio outside SAT Max. Return with manually assessed bands, optional criteria, source/test reference, and feedback.</p></div>
+  `);
+}
+function numberField(name,label,value="",attrs="") {
+  return `<label>${esc(label)}<input type="number" name="${esc(name)}" min="0" max="9" step="0.5" value="${value===null||value===undefined?"":esc(value)}" ${attrs}/></label>`;
+}
+function criterionFields(type,score) {
+  const allowed=({"writing-task-1":["task-achievement","coherence-cohesion","lexical-resource","grammatical-range-accuracy"],"writing-task-2":["task-response","coherence-cohesion","lexical-resource","grammatical-range-accuracy"],speaking:["fluency-coherence","lexical-resource","grammatical-range-accuracy","pronunciation"]})[type]||[];
+  const values=new Map((score?.criteria||[]).map(c=>[c.criterion,c.band]));
+  return `<div class="form-grid criteria-grid">${allowed.map(key=>numberField(`criterion-${key}`,criterionLabels[key],values.get(key)??"" )).join("")}</div>`;
+}
+function renderIeltsAssessmentForm(record=null) {
+  const type=record?.type||"listening";
+  const score=(component)=>record?.scores?.find(s=>s.component===component);
+  const field=(name,label,value="",attrs="")=>`<label>${esc(label)}<input name="${esc(name)}" value="${value===null||value===undefined?"":esc(value)}" ${attrs}/></label>`;
+  const band=(component,label)=>numberField(`band-${component}`,label,score(component)?.band??"");
+  const raw=(component,label)=>`<div class="form-grid raw-score-grid">${`<label>${label} correct<input type="number" name="raw-${component}-correct" min="0" step="1" value="${score(component)?.rawCorrect??""}" /></label><label>${label} total<input type="number" name="raw-${component}-total" min="1" step="1" value="${score(component)?.rawTotal??""}" /></label>`}</div>`;
+  return `<section class="panel ielts-form-panel" id="assessment-editor"><div class="panel-header"><div><div class="eyebrow">${record?"EDIT ASSESSMENT":"MANUAL RESULT ENTRY"}</div><h3>${record?`Assessment #${record.id}`:"Record an externally completed activity"}</h3><p class="tiny muted">Use the band displayed by the provider or assessor. Raw correct counts are not converted automatically.</p></div>${record?badge("Editing","warning"):badge("Manual entry","neutral")}</div>
+    <form id="ielts-assessment-form">
+      <div class="form-grid"><label>Activity date<input type="date" name="assessmentDate" value="${esc(record?.assessmentDate||new Date().toISOString().slice(0,10))}" required /></label><label>Activity type<select id="assessment-type" name="type"><option value="listening" ${type==="listening"?"selected":""}>Listening</option><option value="academic-reading" ${type==="academic-reading"?"selected":""}>Academic Reading</option><option value="writing-task-1" ${type==="writing-task-1"?"selected":""}>Writing Task 1</option><option value="writing-task-2" ${type==="writing-task-2"?"selected":""}>Writing Task 2</option><option value="speaking" ${type==="speaking"?"selected":""}>Speaking</option><option value="full-mock" ${type==="full-mock"?"selected":""}>Full IELTS Academic mock</option></select></label>${field("title","Title",record?.title||"")}${field("provider","Provider",record?.provider||"")}${field("resourceUrl","Resource URL",record?.resourceUrl||"",'type="url" placeholder="https://…"')}${field("bookEdition","Book / edition",record?.bookEdition||"")}${field("testNumber","Test number",record?.testNumber||"")}${field("sectionPart","Section / part / prompt",record?.sectionPart||"")}${field("sourceRef","Additional source reference",record?.sourceRef||"")}${field("evaluator","Evaluator / feedback source",record?.evaluator||"")}<label>Completion state<select name="completionState"><option value="planned" ${record?.completionState==="planned"?"selected":""}>Planned</option><option value="completed" ${!record||record?.completionState==="completed"?"selected":""}>Completed</option><option value="reviewed" ${record?.completionState==="reviewed"?"selected":""}>Reviewed</option></select></label><label>Duration in minutes<input type="number" name="durationMin" min="1" max="600" step="1" value="${record?.durationMin??""}" /></label></div>
+      <div data-type-panel="listening" ${type!=="listening"?"hidden":""}><h4>Listening result</h4>${band("listening","Listening band")}${raw("listening","Listening")}</div>
+      <div data-type-panel="academic-reading" ${type!=="academic-reading"?"hidden":""}><h4>Academic Reading result</h4>${band("academic-reading","Academic Reading band")}${raw("academic-reading","Academic Reading")}</div>
+      <div data-type-panel="writing-task-1" ${type!=="writing-task-1"?"hidden":""}><h4>Writing Task 1 result</h4>${band("writing-task-1","Task 1 band")}${criterionFields("writing-task-1",score("writing-task-1"))}</div>
+      <div data-type-panel="writing-task-2" ${type!=="writing-task-2"?"hidden":""}><h4>Writing Task 2 result</h4>${band("writing-task-2","Task 2 band")}${criterionFields("writing-task-2",score("writing-task-2"))}</div>
+      <div data-type-panel="speaking" ${type!=="speaking"?"hidden":""}><h4>Speaking result</h4>${band("speaking","Speaking band")}${criterionFields("speaking",score("speaking"))}</div>
+      <div data-type-panel="full-mock" ${type!=="full-mock"?"hidden":""}><h4>Full mock component bands</h4><div class="form-grid">${band("listening","Listening band")}${band("academic-reading","Academic Reading band")}${band("writing","Writing band")}${band("speaking","Speaking band")}${band("overall","Overall band")}</div>${raw("listening","Listening")}${raw("academic-reading","Academic Reading")}</div>
+      <label>General feedback / notes<textarea name="feedback" rows="3" maxlength="3000">${esc(record?.feedback||"")}</textarea></label>
+      <div class="form-actions"><button class="button button-primary" type="submit">${record?"Save assessment changes":"Save IELTS result"}</button>${record?`<button class="button button-quiet" type="button" data-action="ielts-cancel-edit">Cancel edit</button>`:""}</div>
+    </form>
+  </section>`;
+}
+function renderIeltsAssessments() {
+  const records=state.ieltsAssessments;
+  const editing=state.assessmentEditingId?state.ieltsAssessments.find(a=>a.id===state.assessmentEditingId):null;
+  return layout("IELTS Assessment Tracker","Manual 0–9 bands and external feedback. These records never mix with SAT scaled scores.",`${pageHeading("IELTS RESULTS","Record the evidence, not a guess.","Enter bands shown by an external assessor or practice provider. Raw correct/total counts are stored as supplied; SAT Max does not convert them.",`${link("/ielts","IELTS overview",'class="button button-quiet"')}`)}
+    <div class="ielts-notice"><b>What is stored</b><p>Date, activity type, source/test reference, manual band, optional raw correct/total for Listening and Reading, optional Writing/Speaking criteria, and feedback. Essay bodies, audio, recordings, and automated band predictions are not accepted.</p></div>
+    ${renderIeltsAssessmentForm(editing)}
+    <section class="panel"><div class="panel-header"><div><div class="eyebrow">HISTORY</div><h3>${records.length} recorded IELTS assessment${records.length===1?"":"s"}</h3></div>${badge("Separate from SAT","neutral")}</div>
+      ${records.length?records.map(a=>`<article class="ielts-record"><div class="ielts-record-head"><div><b>${esc(a.title||a.type.replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase()))}</b><small>${esc(a.assessmentDate)} · ${esc(a.provider||"Provider not entered")}${a.bookEdition?` · ${esc(a.bookEdition)}`:""}${a.testNumber?` · Test ${esc(a.testNumber)}`:""}${a.sectionPart?` · ${esc(a.sectionPart)}`:""}${a.sourceRef?` · ${esc(a.sourceRef)}`:""}</small>${a.resourceUrl?`<small>${externalLink(a.resourceUrl,"Open source / activity")}</small>`:""}</div><div class="ielts-record-actions">${badge(a.completionState||"completed",a.completionState==="reviewed"?"success":a.completionState==="planned"?"warning":"neutral")}<button class="button button-quiet" data-action="ielts-edit" data-id="${a.id}">${a.completionState==="planned"?"Enter result":"Edit"}</button><button class="button button-danger" data-action="ielts-delete" data-id="${a.id}">Delete</button></div></div>${a.scores.length?`<div class="ielts-score-grid">${a.scores.map(s=>`<div><span>${esc(s.component.replaceAll("-"," "))}</span><b>${s.band===null?"—":s.band.toFixed(1).replace(/\.0$/," ")}</b>${s.rawCorrect!==null?`<small>${s.rawCorrect}/${s.rawTotal} correct</small>`:""}</div>`).join("")}</div>`:`<p class="muted">Planned activity. Enter the result after completing external practice.</p>`}${a.scores.some(s=>s.criteria.length)?`<div class="ielts-criteria-list">${a.scores.flatMap(s=>s.criteria.map(c=>`<span>${esc(criterionLabels[c.criterion]||c.criterion)}: <b>${c.band.toFixed(1).replace(/\.0$/," ")}</b></span>`)).join("")}</div>`:""}${a.feedback?`<p class="ielts-record-feedback">${esc(a.feedback)}</p>`:""}${a.evaluator?`<small class="muted">Feedback source: ${esc(a.evaluator)}</small>`:""}</article>`).join(""):`${emptyState("No IELTS results recorded","Complete an external practice activity, then enter the displayed band and feedback above.","")}`}
+    </section>
+  `);
+}
+
 function renderResources() {
   const resources=state.data.resources;
   const groups=[...new Set(resources.map(r=>r.kind))];
   return layout("Resources Library","Free-first, skill-mapped resources. External links open only when you click them.",`${pageHeading("RESOURCE HUB","Use the smallest useful resource.","Official questions and Bluebook are the assessment source of truth. Independent videos supplement lessons; paid options remain optional.")}
-    ${groups.map(group=>`<section class="resource-group"><div class="domain-heading"><div><div class="eyebrow">RESOURCE TYPE</div><h2>${esc(group)}</h2></div><span>${resources.filter(r=>r.kind===group).length} links</span></div><div class="resource-grid">${resources.filter(r=>r.kind===group).map(r=>`<article class="resource-card"><div class="resource-top">${badge(r.access,r.access.includes("Free")?"success":"neutral")}<span class="tiny muted">${esc(r.kind)}</span></div><h3>${external(r.url,esc(r.name))}</h3><p>${esc(r.supports)}</p><div class="resource-recommendation">${esc(r.recommended)}</div></article>`).join("")}</div></section>`).join("")}
+    ${groups.map(group=>`<section class="resource-group"><div class="domain-heading"><div><div class="eyebrow">RESOURCE TYPE</div><h2>${esc(group)}</h2></div><span>${resources.filter(r=>r.kind===group).length} links</span></div><div class="resource-grid">${resources.filter(r=>r.kind===group).map(r=>`<article class="resource-card"><div class="resource-top">${badge(r.access,r.access.includes("Free")?"success":"neutral")}<span class="tiny muted">${esc(r.kind)}</span></div><h3>${externalLink(r.url,esc(r.name))}</h3><p>${esc(r.supports)}</p><div class="resource-recommendation">${esc(r.recommended)}</div></article>`).join("")}</div></section>`).join("")}
     <div class="resource-footnote"><b>Verification note:</b> Current College Board structure, domain, question-bank, and calculator pages were checked during this build. Learner-supplied playlists and Drive contents were not independently reviewed; the Drive folder could not be opened through available browser access.</div>
   `);
 }
 function renderDesmos(id) {
   const lessons=state.data.desmos; const active=lessons.find(x=>x.id===id)||lessons[0];
   if(!active) return layout("Desmos Mini-course","",emptyState("No lessons","Desmos lessons are unavailable."));
-  return layout("Desmos Mini-course","Learn the graphing calculator from zero, one purposeful skill at a time.",`${pageHeading("CALCULATOR TOOLKIT","Use the graph to reason, not to guess.","Bluebook provides embedded Desmos scientific and graphing modes. The website version below is for learning and rehearsal.",external("https://www.desmos.com/calculator?lang=en","Open Desmos Graphing Calculator"))}
+  return layout("Desmos Mini-course","Learn the graphing calculator from zero, one purposeful skill at a time.",`${pageHeading("CALCULATOR TOOLKIT","Use the graph to reason, not to guess.","Bluebook provides embedded Desmos scientific and graphing modes. The website version below is for learning and rehearsal.",externalLink("https://www.desmos.com/calculator?lang=en","Open Desmos Graphing Calculator"))}
     <div class="desmos-layout"><aside class="desmos-nav">${lessons.map((l,i)=>link(`/desmos/${l.id}`,`<span>${String(i+1).padStart(2,"0")}</span>${esc(l.title.replace(/^\d+\. /,""))}`,`class="desmos-nav-item ${l.id===active.id?"active":""}"`)).join("")}</aside><div class="desmos-content panel"><div class="eyebrow">LESSON ${active.sort_order} / ${lessons.length}</div><h2>${esc(active.title)}</h2><p>${esc(active.body)}</p><div class="desmos-practice"><div class="eyebrow">TRY IT</div><h3>${esc(active.practice)}</h3><a class="button button-secondary" href="https://www.desmos.com/calculator?lang=en" target="_blank" rel="noopener noreferrer">Open calculator ↗</a></div><div class="lesson-foot-nav">${active.sort_order>1?link(`/desmos/${lessons[active.sort_order-2].id}`,"← Previous lesson",'class="text-link"'):""}${active.sort_order<lessons.length?link(`/desmos/${lessons[active.sort_order].id}`,"Next lesson →",'class="text-link"'):link("/practice","Try SAT practice →",'class="text-link"')}</div></div></div>
   `);
 }
@@ -306,8 +397,8 @@ function renderSettings() {
   return layout("Settings & Data","Local preferences, backup, and recovery. Changes save to SQLite immediately.",`${pageHeading("CONTROL PANEL","Make the system fit the work.","December 26, 2026 is the learner-reported appointment date; the public calendar does not list it as a standard SAT weekend date. Keep it editable.")}
     <div class="settings-grid"><section class="panel settings-panel"><div class="eyebrow">CAMPAIGN</div><h3>Goals and deadline</h3><form id="settings-form"><label>Reported test date<input type="date" name="deadline" value="${esc(s.deadline)}" required /></label><label>Daily focused-hour target<input type="number" name="dailyTargetHours" min="1" max="16" step="0.5" value="${s.daily_target_hours}" /></label><div class="form-grid"><label>Total target score<input type="number" name="targetTotal" min="400" max="1600" step="10" value="${s.target_total}" /></label><label>Reading & Writing target<input type="number" name="targetRW" min="200" max="800" step="10" value="${s.target_rw}" /></label><label>Math target<input type="number" name="targetMath" min="200" max="800" step="10" value="${s.target_math}" /></label></div><p class="tiny muted">Section targets must add up to the total target. Current defaults: 790 R&W + 800 Math = 1,590.</p><button class="button button-primary" type="submit">Save campaign settings</button></form></section>
       <section class="panel settings-panel"><div class="eyebrow">APPEARANCE</div><h3>Reading comfort</h3><form id="appearance-form"><label>Theme<select name="theme"><option value="system" ${s.theme==="system"?"selected":""}>System preference</option><option value="light" ${s.theme==="light"?"selected":""}>Light</option><option value="dark" ${s.theme==="dark"?"selected":""}>Dark</option></select></label><label>Text size<select name="textSize"><option value="comfortable" ${s.text_size==="comfortable"?"selected":""}>Comfortable</option><option value="large" ${s.text_size==="large"?"selected":""}>Large</option></select></label><label>Density<select name="density"><option value="standard" ${s.density==="standard"?"selected":""}>Standard</option><option value="compact" ${s.density==="compact"?"selected":""}>Compact</option></select></label><button class="button button-primary" type="submit">Save appearance</button></form></section>
-      <section class="panel settings-panel"><div class="eyebrow">BACKUP & RESTORE</div><h3>Your data stays on this computer.</h3><p>Export a JSON backup occasionally. Restore replaces current progress with the selected backup. It does not upload anything.</p><div class="backup-actions"><a class="button button-secondary" href="/api/export" download>Export local backup ↓</a><label class="button button-secondary file-button">Import backup<input id="backup-file" type="file" accept="application/json,.json" hidden /></label></div><div class="local-path"><span>DATABASE LOCATION</span><code>~/.local/share/sat-command-center/sat.sqlite</code></div></section>
-      <section class="panel settings-panel warning-panel"><div class="eyebrow">DANGER ZONE</div><h3>Reset study progress</h3><p>Clears task completion, attempts, vocabulary review status, revision queue, and mock scores. Your study plan, lessons, database, and settings remain.</p><form id="reset-form"><label>Type <b>RESET STUDY PROGRESS</b> to confirm<input name="confirm" autocomplete="off" placeholder="Exact confirmation text" required /></label><button class="button button-danger" type="submit">Reset progress</button></form></section></div>
+      <section class="panel settings-panel"><div class="eyebrow">BACKUP & RESTORE</div><h3>Your data stays on this computer.</h3><p>Version 2 backups include SAT progress and all IELTS assessment scores, criteria, resource references, and feedback. Importing a version 2 backup replaces both sets of records. Older version 1 SAT backups remain supported and leave your current IELTS records untouched. Backups stay on this computer.</p><div class="backup-actions"><a class="button button-secondary" href="/api/export" download>Export local backup ↓</a><label class="button button-secondary file-button">Import backup<input id="backup-file" type="file" accept="application/json,.json" hidden /></label></div><div class="local-path"><span>DATABASE LOCATION</span><code>~/.local/share/sat-command-center/sat.sqlite</code></div></section>
+      <section class="panel settings-panel warning-panel"><div class="eyebrow">DANGER ZONE</div><h3>Reset study progress</h3><p>Clears task completion, attempts, vocabulary review status, revision queue, SAT mock scores, and IELTS assessment records. Your study plan, lessons, database, and settings remain.</p><form id="reset-form"><label>Type <b>RESET STUDY PROGRESS</b> to confirm<input name="confirm" autocomplete="off" placeholder="Exact confirmation text" required /></label><button class="button button-danger" type="submit">Reset progress</button></form></section></div>
     <div class="privacy-note"><span class="local-dot"></span><div><b>Local-first privacy</b><p>No account, cloud sync, analytics trackers, ad pixels, or third-party runtime services. External resources open only when selected. SQLite is the source of truth; HTML and JavaScript files are not rewritten when you check a task.</p></div></div>
   `);
 }
@@ -323,6 +414,10 @@ function render() {
     root.innerHTML=renderLayoutLoading(parts[0]==="math"?"Mathematics":"Reading & Writing");
     renderTopicPage(parts[0]==="math"?"Math":"Reading & Writing",parts[2],parts[3]||"foundation").then(html=>{if(location.pathname===path)root.innerHTML=html;});
   }
+  else if(path==="/ielts") root.innerHTML=renderIeltsOverview();
+  else if(path==="/ielts/assessments") root.innerHTML=renderIeltsAssessments();
+  else if(parts[0]==="ielts"&&parts[1]==="mission"&&parts[2]) root.innerHTML=renderIeltsMission(Number(parts[2].match(/(\d+)/)?.[1]));
+  else if(parts[0]==="ielts"&&parts[1]&&ieltsModules[parts[1]]) root.innerHTML=renderIeltsModule(parts[1]);
   else if(path==="/vocabulary"||parts[0]==="vocabulary") root.innerHTML=renderVocabulary();
   else if(path==="/practice") root.innerHTML=renderPractice();
   else if(parts[0]==="task"&&parts[1]) root.innerHTML=renderTaskPage(parts[1]);
@@ -367,6 +462,9 @@ root.addEventListener("click",async (event)=>{
     else if(action==="review-exam") {state.examResult.review=state.examResult.allReview;render();}
     else if(action==="clear-exam") {state.examResult=null;state.activeExam=null;render();}
     else if(action==="mock-form") {const form=$("#mock-form");form.elements.id.value=button.dataset.id;$("#mock-entry").scrollIntoView({behavior:"smooth"});}
+    else if(action==="ielts-edit") {state.assessmentEditingId=Number(button.dataset.id);render();$("#assessment-editor")?.scrollIntoView({behavior:"smooth",block:"start"});}
+    else if(action==="ielts-cancel-edit") {state.assessmentEditingId=null;render();}
+    else if(action==="ielts-delete") {const id=Number(button.dataset.id);if(confirm("Delete this IELTS assessment record?")){await api(`/api/ielts/assessments/${id}`,{method:"DELETE"});state.assessmentEditingId=null;await refresh();render();toast("IELTS assessment deleted.","success");}}
     else if(action==="review-topic") {const t=topicById(button.dataset.id);go(topicPath(t,"advanced"));}
   } catch(e){setSave("failed");toast(e.message||"Action failed.","error");}
 });
@@ -387,11 +485,21 @@ root.addEventListener("change",async(event)=>{
   if(event.target.id==="practice-subject"){state.questionFilters.subject=event.target.value;}
   if(event.target.id==="practice-domain"){state.questionFilters.domain=event.target.value;}
   if(event.target.id==="practice-difficulty"){state.questionFilters.difficulty=event.target.value;}
+  if(event.target.id==="assessment-type") { $$("[data-type-panel]").forEach(panel=>panel.hidden=panel.dataset.typePanel!==event.target.value); }
   if(event.target.id==="analytics-subject"||event.target.id==="analytics-status"||event.target.id.startsWith("attempt-filter-")) filterAnalytics();
   if(event.target.id==="backup-file") {
     const file=event.target.files?.[0];if(!file)return;
-    if(!confirm("Importing replaces the current progress and settings. Continue?")){event.target.value="";return;}
-    try{const data=JSON.parse(await file.text());await api("/api/import",{method:"POST",body:JSON.stringify(data)});await refresh();render();toast("Backup restored.","success");}catch(e){toast(`Restore failed: ${e.message}`,"error");setSave("failed");}
+    try {
+      const data=JSON.parse(await file.text());
+      const warning=data.schemaVersion===1
+        ?"This older backup restores SAT data and leaves current IELTS assessment records unchanged."
+        :"This backup replaces current SAT progress, IELTS assessment history, and settings.";
+      if(!confirm(`${warning} Continue?`)){event.target.value="";return;}
+      await api("/api/import",{method:"POST",body:JSON.stringify(data)});
+      await refresh();render();
+      toast(data.schemaVersion===1?"Legacy SAT backup restored; IELTS history was kept.":"SAT + IELTS backup restored.","success");
+    } catch(e){toast(`Restore failed: ${e.message}`,"error");setSave("failed");}
+    finally {event.target.value="";}
   }
 });
 function filterAnalytics(){
@@ -406,6 +514,21 @@ root.addEventListener("submit",async(event)=>{
   try {
     if(form.id==="mock-form") {
       const f=new FormData(form);const id=Number(f.get("id"));const result=await api("/api/mock",{method:"POST",body:JSON.stringify({id,rwScore:Number(f.get("rwScore")),mathScore:Number(f.get("mathScore")),notes:f.get("notes")})});await refresh();render();toast(`Official Day ${result.mock.planned_day} result saved: ${result.mock.total_score}/1600.`,"success");
+    } else if(form.id==="ielts-assessment-form") {
+      const f=new FormData(form);const type=String(f.get("type"));
+      const num=(key)=>{const value=f.get(key);return value===null||value===""?null:Number(value);};
+      const criteria=(keys)=>keys.map(key=>({criterion:key,band:num(`criterion-${key}`)})).filter(item=>item.band!==null);
+      const buildScore=(component,criterionKeys=[])=>({component,band:num(`band-${component}`),rawCorrect:num(`raw-${component}-correct`),rawTotal:num(`raw-${component}-total`),criteria:criteria(criterionKeys)});
+      let scores=[];
+      if(type==="listening"||type==="academic-reading") scores=[buildScore(type)];
+      else if(type==="writing-task-1") scores=[buildScore(type,["task-achievement","coherence-cohesion","lexical-resource","grammatical-range-accuracy"])];
+      else if(type==="writing-task-2") scores=[buildScore(type,["task-response","coherence-cohesion","lexical-resource","grammatical-range-accuracy"])];
+      else if(type==="speaking") scores=[buildScore(type,["fluency-coherence","lexical-resource","grammatical-range-accuracy","pronunciation"])];
+      else scores=[buildScore("listening"),buildScore("academic-reading"),buildScore("writing"),buildScore("speaking"),buildScore("overall")];
+      const payload={assessmentDate:f.get("assessmentDate"),type,title:f.get("title"),provider:f.get("provider"),resourceUrl:f.get("resourceUrl"),bookEdition:f.get("bookEdition"),testNumber:f.get("testNumber"),sectionPart:f.get("sectionPart"),sourceRef:f.get("sourceRef"),evaluator:f.get("evaluator"),completionState:f.get("completionState"),durationMin:num("durationMin"),feedback:f.get("feedback"),scores:f.get("completionState")==="planned"?[]:scores};
+      const editingId=state.assessmentEditingId;
+      await api(editingId?`/api/ielts/assessments/${editingId}`:"/api/ielts/assessments",{method:editingId?"PUT":"POST",body:JSON.stringify(payload)});
+      state.assessmentEditingId=null;await refresh();render();toast(editingId?"IELTS assessment updated.":"IELTS assessment saved.","success");
     } else if(form.id==="settings-form") {
       const f=new FormData(form);const rw=Number(f.get("targetRW")),math=Number(f.get("targetMath")),total=Number(f.get("targetTotal"));
       await api("/api/settings",{method:"PATCH",body:JSON.stringify({deadline:f.get("deadline"),dailyTargetHours:Number(f.get("dailyTargetHours")),targetTotal:total,targetRW:rw,targetMath:math})});await refresh();render();toast("Campaign settings saved.","success");
@@ -457,7 +580,7 @@ async function submitExam(timedOut=false) {
 (async()=>{
   try {
     await refresh();
-    if(state.data){state.route=state.data.state.last_route||"/";state.selectedDay=Number(state.data.state.selected_day)||state.data.todayDay||1;
+    if(state.data){state.route=state.data.state.last_route||"/";state.selectedDay=Number(state.data.state.selected_day)||state.data.todayDay||2;
       // A fresh visit to / restores the last meaningful page, while an explicit URL always wins.
       if(location.pathname==="/"&&state.route!=="/"){history.replaceState({},"",state.route);}
       if(location.pathname!=="/"||state.route==="/")state.route=location.pathname+location.search;

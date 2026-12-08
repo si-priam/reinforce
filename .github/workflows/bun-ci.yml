@@ -1,0 +1,29 @@
+name: Bun CI
+
+on:
+  pull_request:
+    paths:
+      - "sat-command-center/**"
+      - ".github/workflows/bun-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "sat-command-center/**"
+      - ".github/workflows/bun-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - name: Build and test using Bun
+        run: |
+          cd sat-command-center
+          bun run build
+          ./scripts/test.sh

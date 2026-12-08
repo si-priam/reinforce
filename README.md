@@ -1,6 +1,6 @@
 # SAT Max
 
-SAT Max is a local-first Digital SAT learning command center for Linux desktops.
+SAT Max is a local-first unified SAT + IELTS Academic learning system for Linux desktops. The 1.1.0 release keeps both learning tracks in one local application and database.
 
 ## Install or update
 
@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/si-priam/sat-max/main/install.sh | 
 
 The installer:
 - Uses your existing Bun installation when available, or installs Bun in your user account if it is missing.
-- Downloads the application archive and verifies its SHA-256 checksum.
+- Downloads the latest versioned GitHub Release archive and verifies its SHA-256 checksum.
 - Builds SAT Max and installs or updates its user-level systemd service.
 - Starts the app, checks its health endpoint, and opens your browser.
 
