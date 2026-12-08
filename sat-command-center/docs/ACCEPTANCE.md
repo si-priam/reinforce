@@ -19,10 +19,10 @@ The smoke suite checks:
 13. IELTS assessment CRUD validates manual 0–9 half-band scores, raw Listening/Reading counts, optional writing/speaking criteria, and a separate full-mock overall band.
 14. Resource URLs, book/edition, test number, section/part, and planned/completed/reviewed states persist; planned records can later receive scores. Essay/audio/transcript payloads are rejected.
 15. Restart the local service and confirm previous task, settings, attempts, mock result, and IELTS assessment history survive.
-16. Existing JSON export and restore behaviour remains unchanged; IELTS assessment tables are intentionally not added to that legacy backup format.
+16. Version 2 JSON backup exports and restores SAT and IELTS records, component scores, criteria, and references; legacy version 1 SAT backups remain importable without deleting current IELTS records.
 17. Direct deep-route loading returns the SPA shell.
 18. Explicit reset clears progress and IELTS assessment history while preserving the curriculum.
 
 ## Manual tests still required on the learner's desktop
 
-The artifact was assembled and tested in a generic Linux build environment, not on the learner's Omarchy desktop. The automated suite uses Node 22's SQLite compatibility path; the Bun runtime and destination desktop service are not exercised here. The user-level systemd service must be installed there. After installation, verify login startup, browser bookmark launch, dark/light appearance, narrow-window behavior, keyboard navigation, screen-reader labels, and browser-specific service-worker behavior. These cannot be truthfully marked as tested on the destination machine from this environment.
+The application build and automated acceptance suite run with Bun, including Bun's SQLite driver. The suite does not require a Node.js server or Node.js SQLite compatibility path. The destination Omarchy desktop is not accessible from this build environment, so the user-level systemd service and browser must still be smoke-tested on that machine. After installation, verify login startup, browser bookmark launch, dark/light appearance, narrow-window behavior, keyboard navigation, screen-reader labels, and browser-specific service-worker behavior. These cannot be marked as tested here.
