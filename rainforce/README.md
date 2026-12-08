@@ -36,14 +36,14 @@ The server binds to `127.0.0.1` only, on port `4173` by default. It is not expos
 Run this single command from a terminal in your logged-in Omarchy desktop session:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/si-priam/reinforce/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/si-priam/reinforce/main/scripts/install.sh | bash
 ```
 
-The release installer downloads and verifies the latest Rainforce archive from `si-priam/reinforce`, builds the app, installs and enables a user-level systemd service, starts it, checks the local health endpoint, and opens the app in your browser when `xdg-open` is available. It installs Bun into your user account when needed. It does not use `sudo`, create a cloud account, or expose the app outside `127.0.0.1`.
+The release installer at `scripts/install.sh` downloads and verifies the latest Rainforce archive from `si-priam/reinforce`, builds the app, installs and enables a user-level systemd service, starts it, checks the local health endpoint, and opens the app in your browser when `xdg-open` is available. It installs Bun into your user account when needed. It does not use `sudo`, create a cloud account, or expose the app outside `127.0.0.1`.
 
-Open **http://127.0.0.1:4173**. Add the address as a bookmark or New Tab shortcut. The same command can be rerun later to update the application; your SQLite database is stored separately and is not reset.
+Open **http://127.0.0.1:4173**. Add the address as a bookmark or New Tab shortcut. The same command can be rerun later to update the application; your SQLite database is stored separately and is not reset. To completely remove Rainforce and its stored study data, use the repository-level uninstaller shown in the root README.
 
-For an offline ZIP-based/manual install, extract the project to a stable location and run `./scripts/install.sh` after installing Bun yourself.
+For a local/source install from a cloned repository, install Bun and run `./scripts/install-from-source.sh` from the `rainforce/` directory.
 
 The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The installed application is at `~/.local/opt/rainforce`; the SQLite database is at `~/.local/share/rainforce/rainforce.sqlite`. The installer detects and migrates the database from the previous application installation, verifies the copied database, and keeps the original file as a backup.
 
@@ -84,13 +84,7 @@ The HTML, JavaScript, CSS, and lesson source are application files. Checking a t
 - If progress looks missing, stop before resetting anything. Confirm the database path and restore the latest JSON backup from Settings.
 - Never delete `rainforce.sqlite` as a troubleshooting shortcut. That would erase the progress you are trying to recover.
 
-To remove only the service unit while preserving study data:
-
-```bash
-./scripts/uninstall.sh
-```
-
-The uninstall script deliberately leaves the database intact.
+To remove only the service unit while preserving study data, run `./scripts/uninstall.sh` from the `rainforce/` directory. This internal maintenance script deliberately leaves the database intact. For a complete removal, use `scripts/uninstall.sh` from the repository root.
 
 ## Local development and tests
 

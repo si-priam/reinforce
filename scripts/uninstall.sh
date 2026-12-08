@@ -1,4 +1,3 @@
-# Previous-install paths and service identifiers are retained only for legacy cleanup.
 #!/usr/bin/env bash
 set -Eeuo pipefail
 

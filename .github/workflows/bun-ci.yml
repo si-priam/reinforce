@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "rainforce/**"
+      - "scripts/**"
       - ".github/workflows/bun-ci.yml"
   push:
     branches: [main]
     paths:
       - "rainforce/**"
+      - "scripts/**"
       - ".github/workflows/bun-ci.yml"
 
 permissions:

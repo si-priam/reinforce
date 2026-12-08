@@ -1,6 +1,6 @@
 {
   "name": "rainforce",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "type": "module",
   "description": "Rainforce local-first SAT and IELTS Academic learning system.",

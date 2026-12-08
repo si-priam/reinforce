@@ -1,4 +1,3 @@
-# Previous-install service and database identifiers are retained only for upgrade compatibility.
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
