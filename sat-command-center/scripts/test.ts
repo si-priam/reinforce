@@ -109,10 +109,15 @@ try {
   assert.equal((await req(`/api/ielts/assessments/${writing2.data.assessment.id}`,'DELETE')).status,200);
   const separated=(await req('/api/bootstrap')).data;assert.equal(separated.stats.mocks[0].total_score,1590);assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5);
   const backup=(await req('/api/export')).data;
-  assert.equal(backup.schemaVersion,1);assert.ok(backup.tables.attempts.length===3);assert.ok(backup.tables.revision_queue.length>=1);assert.equal(Object.hasOwn(backup.tables,'ielts_assessments'),false,'legacy backup format is intentionally unchanged');
+  assert.equal(backup.schemaVersion,2);assert.ok(backup.tables.attempts.length===3);assert.ok(backup.tables.revision_queue.length>=1);
+  assert.equal(backup.tables.ielts_assessments.length,5,'version 2 backup includes every IELTS assessment');
+  assert.ok(backup.tables.ielts_assessment_scores.length>=8,'version 2 backup includes IELTS component scores');
+  assert.ok(backup.tables.ielts_criterion_scores.length>=8,'version 2 backup includes writing and speaking criteria');
+  const legacyBackup={schemaVersion:1,tables:Object.fromEntries(Object.entries(backup.tables).filter(([name])=>!name.startsWith('ielts_')))};
+  assert.equal((await req('/api/import','POST',{schemaVersion:2,tables:{...backup.tables,ielts_assessments:undefined}})).status,400,'incomplete version 2 backups are rejected');
   const appAsset=await (await fetch(`${base}/assets/app.js`)).text();assert.match(appAsset,/renderIeltsModule/);assert.match(appAsset,/resourceUrl/);
   const styleAsset=await (await fetch(`${base}/assets/styles.css`)).text();assert.match(styleAsset,/ielts-lesson-grid/);
-  const serviceWorker=await (await fetch(`${base}/sw.js`)).text();assert.match(serviceWorker,/shell-v3/,'updated shell cache forces installed clients to refresh the integration assets');
+  const serviceWorker=await (await fetch(`${base}/sw.js`)).text();assert.match(serviceWorker,/shell-v4/,'updated shell cache forces installed clients to refresh the unified application assets');
   await stop();start();await wait();
   const afterRestart=(await req('/api/bootstrap')).data;
   assert.equal(afterRestart.days[0].tasks[0].completed,true,'task completion survives server restart');
@@ -120,11 +125,27 @@ try {
   assert.equal(afterRestart.stats.attempts.total,3,'practice attempts survive server restart');
   assert.equal(afterRestart.stats.mocks[0].total_score,1590,'mock result survives server restart');
   assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5,'IELTS scores and planned records survive server restart');
+  const postBackupRecord=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-19',type:'listening',title:'Added after backup',scores:[{component:'listening',band:6,rawCorrect:25,rawTotal:40}]});
+  assert.equal(postBackupRecord.status,201);
+  assert.equal((await req('/api/ielts/assessments')).data.assessments.length,6);
+  assert.equal((await req('/api/import','POST',legacyBackup)).status,200,'legacy SAT backup remains importable');
+  const afterLegacyImport=(await req('/api/ielts/assessments')).data.assessments;
+  assert.equal(afterLegacyImport.length,6,'legacy v1 import does not erase IELTS records');
+  assert.ok(afterLegacyImport.some(record=>record.title==='Added after backup'),'legacy v1 import preserves newer IELTS assessment');
   await req(`/api/tasks/${day1Task.id}`,'POST',{completed:false});
   assert.equal((await req('/api/import','POST',backup)).status,200);
   const restored=(await req('/api/bootstrap')).data;
   assert.equal(restored.days[0].tasks[0].completed,true,'backup import restores task state');
-  assert.equal(restored.stats.attempts.total,3,'backup import restores attempts');const restoredBackup=(await req('/api/export')).data;assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores revision queue');
+  assert.equal(restored.stats.attempts.total,3,'backup import restores attempts');
+  const restoredIelts=(await req('/api/ielts/assessments')).data.assessments;
+  assert.equal(restoredIelts.length,5,'version 2 backup replaces and restores IELTS assessment history');
+  assert.ok(!restoredIelts.some(record=>record.title==='Added after backup'),'version 2 import removes records created after the backup');
+  const restoredListening=restoredIelts.find(record=>record.id===listening.data.assessment.id);
+  assert.equal(restoredListening.scores[0].band,7.5,'version 2 backup restores the original IELTS band');
+  const restoredBackup=(await req('/api/export')).data;
+  assert.equal(restoredBackup.schemaVersion,2);
+  assert.equal(restoredBackup.tables.ielts_assessments.length,5);
+  assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores revision queue');
   const deep=await fetch(`${base}/math/algebra/linear-equations/foundation`);
   assert.equal(deep.status,200);assert.match(await deep.text(),/SAT Command Center/);
   const ieltsDeep=await fetch(`${base}/ielts/listening`);assert.equal(ieltsDeep.status,200);assert.match(await ieltsDeep.text(),/assets\/app.js/,'IELTS deep routes load the existing SPA shell');
@@ -206,7 +227,7 @@ try {
   const restartedV2=new Database(v2DbPath);
   assert.equal(restartedV2.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=3").get().n,1,'v3 migration remains idempotent on a v2 upgrade restart');
   restartedV2.close();
-  console.log('\nPASS: SAT baseline, fixed 19-day calendar, 64-action map, protected checkpoints, no recovery/weakness queue, v1-to-v3 and v2-to-v3 data-preserving migrations, retired-task history, idempotent seeding, IELTS lessons, resource tracking, planned/completed workflow, assessment validation/CRUD, separate score scales, restart persistence, legacy backup compatibility, updated app assets/service-worker cache, deep routes, and reset.');
+  console.log('\nPASS: SAT baseline, fixed 19-day calendar, 64-action map, protected checkpoints, no recovery/weakness queue, v1-to-v3 and v2-to-v3 data-preserving migrations, retired-task history, idempotent seeding, IELTS lessons, resource tracking, planned/completed workflow, assessment validation/CRUD, separate score scales, restart persistence, versioned SAT and IELTS backup round-trip, updated app assets/service-worker cache, deep routes, and reset.');
 } catch(error) {
   console.error('\nFAIL:',error);process.exitCode=1;
 } finally {
