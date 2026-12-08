@@ -560,17 +560,51 @@ async function api(req:Request,url:URL):Promise<Response> {
       return json({ok:true,mock:get("SELECT * FROM mock_tests WHERE id=?",id),stats:stats()});
     }
     if (path==="/api/export" && req.method==="GET") {
-      const tables=["settings","app_state","tasks","attempts","mastery","vocabulary","vocabulary_reviews","revision_queue","mock_tests"];
-      const payload:any={schemaVersion:1,exportedAt:now(),application:"SAT Command Center",tables:{}};
+      const tables=["settings","app_state","tasks","attempts","mastery","vocabulary","vocabulary_reviews","revision_queue","mock_tests","ielts_assessments","ielts_assessment_scores","ielts_criterion_scores"];
+      const payload:any={schemaVersion:2,exportedAt:now(),application:"SAT Max Unified Study System",tables:{}};
       for (const table of tables) payload.tables[table]=all(`SELECT * FROM ${table}`);
-      return new Response(JSON.stringify(payload,null,2),{headers:{"content-type":"application/json; charset=utf-8","content-disposition":"attachment; filename=sat-command-center-backup.json"}});
+      return new Response(JSON.stringify(payload,null,2),{headers:{"content-type":"application/json; charset=utf-8","content-disposition":"attachment; filename=sat-max-unified-backup.json"}});
     }
     if (path==="/api/import" && req.method==="POST") {
-      const body=await parseBody(req); if(body.schemaVersion!==1||!body.tables||typeof body.tables!=="object") return err("This is not a supported SAT Command Center backup.");
-      const allowed:any={settings:["id","deadline","daily_target_hours","target_total","target_rw","target_math","acceptable_total","stretch_total","theme","text_size","density","updated_at"],app_state:["id","last_route","selected_day","last_anchor","updated_at"],tasks:["id","completed","completed_at"],attempts:["question_id","topic_id","selected_answer","correct","mode","time_ms","confidence","created_at"],mastery:["topic_id","status","lesson_completed_at","attempt_count","correct_count","hard_attempts","last_practice_at","mastered_at","evidence_json"],vocabulary:["id","status","next_review","last_review","correct_streak"],vocabulary_reviews:["vocabulary_id","rating","reviewed_at","due_at"],revision_queue:["topic_id","next_due","interval_days","last_review","difficulty"],mock_tests:["id","rw_score","math_score","total_score","domain_results_json","notes","submitted_at"]};
-      for(const [table,columns] of Object.entries(allowed)) if(body.tables[table]!==undefined && !Array.isArray(body.tables[table])) return err(`Backup table ${table} is invalid.`);
+      const body=await parseBody(req);
+      const version=Number(body.schemaVersion);
+      const isV2=version===2;
+      if(![1,2].includes(version)||!body.tables||typeof body.tables!=="object"||Array.isArray(body.tables)) return err("This is not a supported SAT Max backup.");
+      const allowed:any={
+        settings:["id","deadline","daily_target_hours","target_total","target_rw","target_math","acceptable_total","stretch_total","theme","text_size","density","updated_at"],
+        app_state:["id","last_route","selected_day","last_anchor","updated_at"],
+        tasks:["id","completed","completed_at"],
+        attempts:["question_id","topic_id","selected_answer","correct","mode","time_ms","confidence","created_at"],
+        mastery:["topic_id","status","lesson_completed_at","attempt_count","correct_count","hard_attempts","last_practice_at","mastered_at","evidence_json"],
+        vocabulary:["id","status","next_review","last_review","correct_streak"],
+        vocabulary_reviews:["vocabulary_id","rating","reviewed_at","due_at"],
+        revision_queue:["topic_id","next_due","interval_days","last_review","difficulty"],
+        mock_tests:["id","rw_score","math_score","total_score","domain_results_json","notes","submitted_at"],
+        ielts_assessments:["id","assessment_date","assessment_type","title","provider","source_ref","evaluator","feedback","duration_min","created_at","updated_at","resource_url","book_edition","test_number","section_part","completion_state"],
+        ielts_assessment_scores:["id","assessment_id","component","band","raw_correct","raw_total","duration_min","feedback"],
+        ielts_criterion_scores:["score_id","criterion_key","band"]
+      };
+      for(const [table] of Object.entries(allowed)) {
+        const rows=body.tables[table];
+        if(rows!==undefined&&(!Array.isArray(rows)||rows.some((row:any)=>!row||typeof row!=="object"||Array.isArray(row)))) return err(`Backup table ${table} is invalid.`);
+      }
+      const ieltsTables=["ielts_assessments","ielts_assessment_scores","ielts_criterion_scores"];
+      if(isV2&&ieltsTables.some(table=>!Array.isArray(body.tables[table]))) return err("Version 2 backups must include all IELTS assessment tables.");
+      const required:any={
+        ielts_assessments:["id","assessment_date","assessment_type","created_at","updated_at"],
+        ielts_assessment_scores:["id","assessment_id","component"],
+        ielts_criterion_scores:["score_id","criterion_key","band"]
+      };
+      if(isV2) for(const table of ieltsTables) for(const row of body.tables[table]) {
+        if(required[table].some((key:string)=>row[key]===undefined||row[key]===null)) return err(`Backup table ${table} contains an incomplete row.`);
+      }
       const transaction=()=>{
         for(const table of ["attempts","vocabulary_reviews","revision_queue"]) run(`DELETE FROM ${table}`);
+        if(isV2) {
+          run("DELETE FROM ielts_criterion_scores");
+          run("DELETE FROM ielts_assessment_scores");
+          run("DELETE FROM ielts_assessments");
+        }
         run("UPDATE tasks SET completed=0,completed_at=NULL");
         for(const table of ["attempts","vocabulary_reviews"]) {
           for(const row of body.tables[table]||[]) {
@@ -594,11 +628,17 @@ async function api(req:Request,url:URL):Promise<Response> {
             if(updates.length) run(`UPDATE ${table} SET ${updates.map((c:string)=>`${c}=?`).join(",")} WHERE ${key}=?`,...updates.map((c:string)=>row[c]),row[key]);
           }
         }
+        if(isV2) for(const table of ieltsTables) {
+          for(const row of body.tables[table]) {
+            const cols=allowed[table].filter((c:string)=>row[c]!==undefined);
+            run(`INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(()=>"?").join(",")})`,...cols.map((c:string)=>row[c]));
+          }
+        }
         for(const row of body.tables.settings||[]) if(row.id===1) run("UPDATE settings SET deadline=?,daily_target_hours=?,target_total=?,target_rw=?,target_math=?,acceptable_total=?,stretch_total=?,theme=?,text_size=?,density=?,updated_at=? WHERE id=1",row.deadline,row.daily_target_hours,row.target_total,row.target_rw,row.target_math,row.acceptable_total,row.stretch_total,row.theme,row.text_size,row.density,now());
         for(const row of body.tables.app_state||[]) if(row.id===1) run("UPDATE app_state SET last_route=?,selected_day=?,last_anchor=?,updated_at=? WHERE id=1",row.last_route,row.selected_day,row.last_anchor,now());
       };
       db.transaction(transaction)();
-      return json({ok:true,message:"Backup imported. Reloaded local progress and settings."});
+      return json({ok:true,message:isV2?"SAT and IELTS backup restored.":"Legacy SAT backup restored; existing IELTS assessment records were left untouched.",ieltsRestored:isV2});
     }
     if (path==="/api/reset" && req.method==="POST") {
       const body=await parseBody(req); if(body.confirm!=="RESET STUDY PROGRESS") return err("Confirmation text did not match.");
