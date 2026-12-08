@@ -148,7 +148,7 @@ try {
   assert.equal(restoredBackup.tables.ielts_assessments.length,5);
   assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores revision queue');
   const deep=await fetch(`${base}/math/algebra/linear-equations/foundation`);
-  assert.equal(deep.status,200);assert.match(await deep.text(),/Rainforce · SAT + IELTS Learning/);
+  assert.equal(deep.status,200);assert.match(await deep.text(),/Rainforce · SAT \+ IELTS Learning/);
   const ieltsDeep=await fetch(`${base}/ielts/listening`);assert.equal(ieltsDeep.status,200);assert.match(await ieltsDeep.text(),/assets\/app.js/,'IELTS deep routes load the existing SPA shell');
   const reset=await req('/api/reset','POST',{confirm:'RESET STUDY PROGRESS'});assert.equal(reset.status,200);
   const clean=(await req('/api/bootstrap')).data;
