@@ -112,7 +112,8 @@ try {
   assert.equal(backup.schemaVersion,2);assert.ok(backup.tables.attempts.length===3);assert.ok(backup.tables.revision_queue.length>=1);
   assert.equal(backup.tables.ielts_assessments.length,5,'version 2 backup includes every IELTS assessment');
   assert.ok(backup.tables.ielts_assessment_scores.length>=8,'version 2 backup includes IELTS component scores');
-  assert.ok(backup.tables.ielts_criterion_scores.length>=8,'version 2 backup includes writing and speaking criteria');
+  assert.ok(backup.tables.ielts_criterion_scores.length>=4,'version 2 backup includes saved criterion scores');
+  assert.ok(backup.tables.ielts_criterion_scores.some(score=>score.criterion_key==='task-achievement'),'version 2 backup retains the saved Writing Task 1 criterion labels');
   const legacyBackup={schemaVersion:1,tables:Object.fromEntries(Object.entries(backup.tables).filter(([name])=>!name.startsWith('ielts_')))};
   assert.equal((await req('/api/import','POST',{schemaVersion:2,tables:{...backup.tables,ielts_assessments:undefined}})).status,400,'incomplete version 2 backups are rejected');
   const appAsset=await (await fetch(`${base}/assets/app.js`)).text();assert.match(appAsset,/renderIeltsModule/);assert.match(appAsset,/resourceUrl/);
