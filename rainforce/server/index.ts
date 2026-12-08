@@ -12,8 +12,8 @@ const PORT = Number(process.env.PORT || 4173);
 const HOST = "127.0.0.1";
 const home = process.env.HOME || process.cwd();
 const dataRoot = process.env.XDG_DATA_HOME || join(home, ".local", "share");
-const DATA_DIR = join(dataRoot, "sat-command-center");
-const DB_PATH = process.env.SAT_DB_PATH || join(DATA_DIR, "sat.sqlite");
+const DATA_DIR = join(dataRoot, "rainforce");
+const DB_PATH = process.env.RAINFORCE_DB_PATH || process.env.SAT_DB_PATH || join(DATA_DIR, "rainforce.sqlite");
 
 await mkdir(DATA_DIR, { recursive: true });
 const { Database } = await import("bun:sqlite");
@@ -561,15 +561,15 @@ async function api(req:Request,url:URL):Promise<Response> {
     }
     if (path==="/api/export" && req.method==="GET") {
       const tables=["settings","app_state","tasks","attempts","mastery","vocabulary","vocabulary_reviews","revision_queue","mock_tests","ielts_assessments","ielts_assessment_scores","ielts_criterion_scores"];
-      const payload:any={schemaVersion:2,exportedAt:now(),application:"SAT Max Unified Study System",tables:{}};
+      const payload:any={schemaVersion:2,exportedAt:now(),application:"Rainforce SAT + IELTS Study System",tables:{}};
       for (const table of tables) payload.tables[table]=all(`SELECT * FROM ${table}`);
-      return new Response(JSON.stringify(payload,null,2),{headers:{"content-type":"application/json; charset=utf-8","content-disposition":"attachment; filename=sat-max-unified-backup.json"}});
+      return new Response(JSON.stringify(payload,null,2),{headers:{"content-type":"application/json; charset=utf-8","content-disposition":"attachment; filename=rainforce-study-backup.json"}});
     }
     if (path==="/api/import" && req.method==="POST") {
       const body=await parseBody(req);
       const version=Number(body.schemaVersion);
       const isV2=version===2;
-      if(![1,2].includes(version)||!body.tables||typeof body.tables!=="object"||Array.isArray(body.tables)) return err("This is not a supported SAT Max backup.");
+      if(![1,2].includes(version)||!body.tables||typeof body.tables!=="object"||Array.isArray(body.tables)) return err("This is not a supported Rainforce backup.");
       const allowed:any={
         settings:["id","deadline","daily_target_hours","target_total","target_rw","target_math","acceptable_total","stretch_total","theme","text_size","density","updated_at"],
         app_state:["id","last_route","selected_day","last_anchor","updated_at"],
@@ -673,5 +673,5 @@ async function fetchHandler(req:Request):Promise<Response> {
 }
 
 Bun.serve({hostname:HOST,port:PORT,fetch:fetchHandler});
-console.log(`SAT Command Center listening at http://${HOST}:${PORT} (Bun)`);
+console.log(`Rainforce listening at http://${HOST}:${PORT} (Bun)`);
 console.log(`Database: ${DB_PATH}`);

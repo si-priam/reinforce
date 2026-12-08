@@ -1,14 +1,16 @@
 {
-  "name": "sat-max",
-  "version": "1.1.0",
+  "name": "rainforce",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "A local-first unified SAT + IELTS Academic learning system.",
+  "description": "Rainforce local-first SAT and IELTS Academic learning system.",
   "scripts": {
     "build": "bun run scripts/build.ts",
     "start": "bun run server/index.ts",
     "dev": "bun --watch server/index.ts",
     "test": "bash scripts/test.sh"
   },
-  "engines": { "bun": ">=1.2.0" }
+  "engines": {
+    "bun": ">=1.2.0"
+  }
 }

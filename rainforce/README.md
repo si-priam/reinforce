@@ -1,6 +1,6 @@
-# SAT Max Unified Study System
+# Rainforce Unified Study System
 
-A private, local-first SAT + IELTS Academic learning application for the December 7–25, 2026 preparation window. It keeps SAT Max as the single app and adds guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence.
+A private, local-first Rainforce SAT + IELTS Academic learning application. It keeps SAT and IELTS Academic in one application, with guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence.
 
 ## What is included
 
@@ -9,7 +9,7 @@ A private, local-first SAT + IELTS Academic learning application for the Decembe
 - **Desmos mini-course:** nine small lessons from interface basics to functions, intersections, inequalities, transformations, regression, and calculator decisions.
 - **Practice:** Learning Mode with staged hints and feedback; Examination Mode with one original-question module at a time. The module simulator uses 27 R&W questions / 32 minutes or 22 Math questions / 35 minutes, allows flagging and returning within the module, and reveals answers only after submission. It is not a replacement for Bluebook and does not model adaptive routing.
 - **SAT mock checkpoints:** Day 8 and Day 15 link to College Board's Bluebook practice; the app stores section scores entered from the official report.
-- **IELTS Academic integration:** Listening, Academic Reading, Writing Task 1/2, and Speaking lessons are shown inside SAT Max. Authentic test responses happen on approved external resources, Cambridge material, paper, or with an assessor. The app stores only source references, manually entered bands, optional criteria, raw Listening/Reading correct counts, and feedback.
+- **IELTS Academic integration:** Listening, Academic Reading, Writing Task 1/2, and Speaking lessons are shown inside Rainforce. Authentic test responses happen on approved external resources, Cambridge material, paper, or with an assessor. The app stores only source references, manually entered bands, optional criteria, raw Listening/Reading correct counts, and feedback.
 - **Separate score scales:** SAT mock records remain on the 200–800 section scale; IELTS records remain on the 0–9 band scale. They are never combined.
 - **One fixed calendar:** Day 2 starts the current sequence. SAT checkpoint dates and the December 18 external IELTS full mock remain fixed; past missions are not carried forward or dynamically regenerated.
 - **Progress:** task completion, question attempts, topic status, spaced-revision queue, vocabulary retrieval, and mock history.
@@ -31,33 +31,33 @@ The preparation dates are December 7–25 inclusive. Day 8 is December 14; Day 1
 
 The server binds to `127.0.0.1` only, on port `4173` by default. It is not exposed to the LAN.
 
-## One-command install on Omarchy Linux
+## One-command install on supported Linux desktops
 
-After the SAT Max repository has been published, run this single command from a terminal in your logged-in Omarchy desktop session:
+Run this single command from a terminal in your logged-in Omarchy desktop session:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/si-priam/SI-Priam/main/sat-command-center/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/si-priam/reinforce/main/install.sh | bash
 ```
 
-The installer installs Bun into your user account when needed, clones or updates the public repository into `~/.local/opt/sat-command-center`, builds the app, installs and enables a user-level systemd service, starts it, checks the local health endpoint, and opens the app in your browser when `xdg-open` is available. It does not use `sudo`, create a cloud account, or expose the app outside `127.0.0.1`.
+The release installer downloads and verifies the latest Rainforce archive from `si-priam/reinforce`, builds the app, installs and enables a user-level systemd service, starts it, checks the local health endpoint, and opens the app in your browser when `xdg-open` is available. It installs Bun into your user account when needed. It does not use `sudo`, create a cloud account, or expose the app outside `127.0.0.1`.
 
 Open **http://127.0.0.1:4173**. Add the address as a bookmark or New Tab shortcut. The same command can be rerun later to update the application; your SQLite database is stored separately and is not reset.
 
 For an offline ZIP-based/manual install, extract the project to a stable location and run `./scripts/install.sh` after installing Bun yourself.
 
-The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The source repository is checked out at `~/.local/opt/sat-command-center`; the SQLite database remains at `~/.local/share/sat-command-center/sat.sqlite`.
+The service starts automatically when your user session starts. The installer does not enable lingering or expose the app to the network. The installed application is at `~/.local/opt/rainforce`; the SQLite database is at `~/.local/share/rainforce/rainforce.sqlite`. The installer migrates an existing `~/.local/share/sat-command-center/sat.sqlite` database and keeps the original file as a backup.
 
 ## Service controls
 
-Run from `~/.local/opt/sat-command-center/sat-command-center`:
+Run from `~/.local/opt/rainforce`:
 
 ```bash
-./scripts/satctl start
-./scripts/satctl stop
-./scripts/satctl restart
-./scripts/satctl status
-./scripts/satctl logs
-./scripts/satctl update
+./scripts/rainforce start
+./scripts/rainforce stop
+./scripts/rainforce restart
+./scripts/rainforce status
+./scripts/rainforce logs
+./scripts/rainforce update
 ```
 
 `update` copies the current browser source/assets and restarts the service. It does not delete or recreate the SQLite database.
@@ -67,10 +67,10 @@ Run from `~/.local/opt/sat-command-center/sat-command-center`:
 Default database path:
 
 ```text
-~/.local/share/sat-command-center/sat.sqlite
+~/.local/share/rainforce/rainforce.sqlite
 ```
 
-You can override the data root with `XDG_DATA_HOME` or set an exact path with `SAT_DB_PATH` for testing. SQLite write-ahead logging (WAL) and foreign-key enforcement are enabled by the Bun SQLite driver. Database migrations are versioned in `schema_migrations` (current schema: version 3). JSON backup format is independently versioned (current format: version 2). Version 2 adds inactive-task history and typed IELTS assessment tables; version 3 adds resource references and planned/completed/reviewed activity state. Existing SAT progress is retained during migration.
+You can override the data root with `XDG_DATA_HOME` or set an exact path with `RAINFORCE_DB_PATH` for testing. `SAT_DB_PATH` remains a compatibility alias for existing local setups. SQLite write-ahead logging (WAL) and foreign-key enforcement are enabled by the Bun SQLite driver. Database migrations are versioned in `schema_migrations` (current schema: version 3). JSON backup format is independently versioned (current format: version 2). Version 2 adds inactive-task history and typed IELTS assessment tables; version 3 adds resource references and planned/completed/reviewed activity state. Existing SAT progress is retained during migration.
 
 Use **Settings → Export local backup** to download a version 2 JSON backup. It includes task completion, attempts, vocabulary review status, revision queue, SAT mock scores, settings, resume position, and all IELTS assessment records, component bands, criterion bands, source references, and feedback. Importing a version 2 backup replaces the saved SAT and IELTS progress with the data in that file. Legacy version 1 SAT backups remain importable; because they contain no IELTS tables, importing one restores SAT data while leaving current IELTS assessment records untouched. Keep one backup outside the project folder. Backups are local and are never uploaded.
 
@@ -78,11 +78,11 @@ The HTML, JavaScript, CSS, and lesson source are application files. Checking a t
 
 ## Recovery
 
-- Check the service: `./scripts/satctl status`
-- Inspect logs: `./scripts/satctl logs`
-- Restart: `./scripts/satctl restart`
+- Check the service: `./scripts/rainforce status`
+- Inspect logs: `./scripts/rainforce logs`
+- Restart: `./scripts/rainforce restart`
 - If progress looks missing, stop before resetting anything. Confirm the database path and restore the latest JSON backup from Settings.
-- Never delete `sat.sqlite` as a troubleshooting shortcut. That would erase the progress you are trying to recover.
+- Never delete `rainforce.sqlite` as a troubleshooting shortcut. That would erase the progress you are trying to recover.
 
 To remove only the service unit while preserving study data:
 

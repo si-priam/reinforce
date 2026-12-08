@@ -7,7 +7,7 @@ import { Database } from "bun:sqlite";
 
 const temp=await mkdtemp(join(tmpdir(),'satcc-test-'));
 const port=4197;
-const env={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'.local','share'),SAT_DB_PATH:join(temp,'sat.sqlite'),PORT:String(port)};
+const env={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'.local','share'),RAINFORCE_DB_PATH:join(temp,'rainforce.sqlite'),PORT:String(port)};
 let child;
 let legacyChild;
 let v2Child;
@@ -24,9 +24,9 @@ const start=()=>{
 const stop=()=>new Promise(resolve=>{if(!child||child.exitCode!==null||child.signalCode!==null)return resolve();child.once('exit',resolve);child.kill('SIGTERM');});
 const wait=async()=>{for(let i=0;i<40;i++){try{const r=await fetch(`${base}/api/health`);if(r.ok)return await r.json();}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Server did not start.');};
 const req=async(path,method='GET',body)=>{const r=await fetch(`${base}${path}`,{method,headers:{'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=(r.headers.get('content-type')||'').includes('json')?await r.json():await r.text();return {status:r.status,data};};
-const startLegacy=()=>{const legacyEnv={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'legacy-data'),SAT_DB_PATH:join(temp,'legacy.sqlite'),PORT:String(legacyPort)};legacyChild=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:legacyEnv,stdio:['ignore','pipe','pipe']});legacyChild.stdout.on('data',d=>process.stdout.write(d));legacyChild.stderr.on('data',d=>process.stderr.write(d));};
+const startLegacy=()=>{const legacyEnv={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'legacy-data'),RAINFORCE_DB_PATH:join(temp,'legacy.sqlite'),PORT:String(legacyPort)};legacyChild=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:legacyEnv,stdio:['ignore','pipe','pipe']});legacyChild.stdout.on('data',d=>process.stdout.write(d));legacyChild.stderr.on('data',d=>process.stderr.write(d));};
 const stopLegacy=()=>new Promise(resolve=>{if(!legacyChild||legacyChild.exitCode!==null||legacyChild.signalCode!==null)return resolve();legacyChild.once('exit',resolve);legacyChild.kill('SIGTERM');});
-const startV2=()=>{const v2Env={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'v2-data'),SAT_DB_PATH:join(temp,'v2.sqlite'),PORT:String(v2Port)};v2Child=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:v2Env,stdio:['ignore','pipe','pipe']});v2Child.stdout.on('data',d=>process.stdout.write(d));v2Child.stderr.on('data',d=>process.stderr.write(d));};
+const startV2=()=>{const v2Env={...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'v2-data'),RAINFORCE_DB_PATH:join(temp,'v2.sqlite'),PORT:String(v2Port)};v2Child=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:v2Env,stdio:['ignore','pipe','pipe']});v2Child.stdout.on('data',d=>process.stdout.write(d));v2Child.stderr.on('data',d=>process.stderr.write(d));};
 const stopV2=()=>new Promise(resolve=>{if(!v2Child||v2Child.exitCode!==null||v2Child.signalCode!==null)return resolve();v2Child.once('exit',resolve);v2Child.kill('SIGTERM');});
 const waitV2=async()=>{for(let i=0;i<40;i++){try{const r=await fetch(`${v2Base}/api/health`);if(r.ok)return await r.json();}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Version-2 upgrade server did not start.');};
 const waitLegacy=async()=>{for(let i=0;i<40;i++){try{const r=await fetch(`${legacyBase}/api/health`);if(r.ok)return await r.json();}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Legacy migration server did not start.');};
@@ -118,7 +118,7 @@ try {
   assert.equal((await req('/api/import','POST',{schemaVersion:2,tables:{...backup.tables,ielts_assessments:undefined}})).status,400,'incomplete version 2 backups are rejected');
   const appAsset=await (await fetch(`${base}/assets/app.js`)).text();assert.match(appAsset,/renderIeltsModule/);assert.match(appAsset,/resourceUrl/);
   const styleAsset=await (await fetch(`${base}/assets/styles.css`)).text();assert.match(styleAsset,/ielts-lesson-grid/);
-  const serviceWorker=await (await fetch(`${base}/sw.js`)).text();assert.match(serviceWorker,/shell-v4/,'updated shell cache forces installed clients to refresh the unified application assets');
+  const serviceWorker=await (await fetch(`${base}/sw.js`)).text();assert.match(serviceWorker,/shell-v5/,'updated shell cache forces installed clients to refresh the unified application assets');
   await stop();start();await wait();
   const afterRestart=(await req('/api/bootstrap')).data;
   assert.equal(afterRestart.days[0].tasks[0].completed,true,'task completion survives server restart');
@@ -148,7 +148,7 @@ try {
   assert.equal(restoredBackup.tables.ielts_assessments.length,5);
   assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores revision queue');
   const deep=await fetch(`${base}/math/algebra/linear-equations/foundation`);
-  assert.equal(deep.status,200);assert.match(await deep.text(),/SAT Max · Unified Study System/);
+  assert.equal(deep.status,200);assert.match(await deep.text(),/Rainforce · SAT \+ IELTS Learning/);
   const ieltsDeep=await fetch(`${base}/ielts/listening`);assert.equal(ieltsDeep.status,200);assert.match(await ieltsDeep.text(),/assets\/app.js/,'IELTS deep routes load the existing SPA shell');
   const reset=await req('/api/reset','POST',{confirm:'RESET STUDY PROGRESS'});assert.equal(reset.status,200);
   const clean=(await req('/api/bootstrap')).data;

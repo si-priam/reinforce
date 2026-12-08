@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ACTION="${1:-status}"
+SERVICE="rainforce.service"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "$ACTION" in
+  start) systemctl --user start "$SERVICE" ;;
+  stop) systemctl --user stop "$SERVICE" ;;
+  restart) systemctl --user restart "$SERVICE" ;;
+  status) systemctl --user status "$SERVICE" --no-pager ;;
+  update)
+    curl -fsSL "https://raw.githubusercontent.com/si-priam/reinforce/main/install.sh" | bash
+    echo "Updated Rainforce. SQLite data was preserved."
+    ;;
+  logs) journalctl --user -u "$SERVICE" -n 100 --no-pager ;;
+  *) echo "Usage: $0 {start|stop|restart|status|update|logs}"; exit 2 ;;
+esac
