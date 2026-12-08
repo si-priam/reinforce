@@ -3,12 +3,12 @@ name: Bun CI
 on:
   pull_request:
     paths:
-      - "sat-command-center/**"
+      - "rainforce/**"
       - ".github/workflows/bun-ci.yml"
   push:
     branches: [main]
     paths:
-      - "sat-command-center/**"
+      - "rainforce/**"
       - ".github/workflows/bun-ci.yml"
 
 permissions:
@@ -24,6 +24,6 @@ jobs:
           bun-version: latest
       - name: Build and test using Bun
         run: |
-          cd sat-command-center
+          cd rainforce
           bun run build
           ./scripts/test.sh
