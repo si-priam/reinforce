@@ -54,6 +54,8 @@ export function DayDetailPage({ n }: { n: string }) {
   const d = day.value.data;
   if (!d) return EmptyState({ title: "Day not found", body: "Days run from 1 to 19.", action: Button({ children: "Back to the plan", onClick: () => navigate("/plan") }) });
   const open = (t: any) => { drawerTask.value = t; };
+  const blocks = d.blocks || [];
+  const totalMinutes = blocks.reduce((sum: number, b: any) => sum + Number(b.minutes || 0), 0);
   return html`<div class="stack">
     <nav class="crumbs"><a href="/plan" onClick=${(e: any) => { e.preventDefault(); navigate("/plan"); }}>Plan</a><span class="sep">/</span><span>Day ${d.day_num}</span></nav>
     <div class="page-head">
@@ -63,6 +65,26 @@ export function DayDetailPage({ n }: { n: string }) {
         <${Button} size="sm" disabled=${!d.nextDay} onClick=${() => navigate("/plan/day/" + d.nextDay)}>Day ${d.nextDay}<//>
       </div>
     </div>
+
+    <${Card}>
+      <div class="card-header"><div><span class="kicker">The daily battle</span><h3>Timed blocks</h3></div>
+        <${Badge} variant="accent">${minutes(totalMinutes)} scheduled<//></div>
+      <p class="xs muted" style=${"margin:4px 0 8px"}>Blocks are the day's discipline: minute budgets and item quotas, blocks done as timed work. External drills (Question Bank, Bluebook) are logged in <a href="/dual" onClick=${(e: any) => { e.preventDefault(); navigate("/dual"); }}>Outcomes → volume ledger</a>.</p>
+      <div class="stack" style=${"gap:6px"}>
+        ${blocks.map((b: any) => html`
+          <div class="spread" style=${"padding:6px 8px;border:1px solid var(--line);border-radius:8px"}>
+            <div style=${"flex:1;min-width:0"}>
+              <div class="small"><b>${b.code}.</b> ${b.title}</div>
+              <div class="xs muted">${b.note}</div>
+            </div>
+            <div style=${"text-align:right;flex:none"}>
+              <div class="small">${minutes(b.minutes)}</div>
+              ${b.items != null ? html`<div class="xs muted">${b.items} items</div>` : null}
+            </div>
+          </div>`)}
+      </div>
+    <//>
+
     <${Card}>
       <div class="stack" style=${"gap:8px"}>
         ${d.tasks.map((t: any) => TaskRow({ task: t, onOpen: () => open(t) }))}
