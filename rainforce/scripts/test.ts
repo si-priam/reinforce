@@ -41,7 +41,7 @@ const stop=()=>new Promise(resolve=>{if(!child||child.exitCode!==null||child.sig
 const wait=async(b=base)=>{for(let i=0;i<120;i++){try{const r=await fetch(`${b}/api/health`);if(r.ok)return await r.json();}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Server did not start.');};
 const req=async(path,method='GET',body)=>{const r=await fetch(`${base}${path}`,{method,headers:{'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=(r.headers.get('content-type')||'').includes('json')?await r.json():await r.text();return {status:r.status,data};};
 const startOn=(dbPath,serverPort)=>{const c=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:{...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'data'),RAINFORCE_DB_PATH:dbPath,PORT:String(serverPort)},stdio:['ignore','pipe','pipe']});c.stdout.on('data',d=>process.stdout.write(d));c.stderr.on('data',d=>process.stderr.write(d));return c;};
-const stopIt=(c)=>new Promise(resolve=>{if(!c||c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill('SIGTERM');});
+const stopIt=(c)=>new Promise(resolve=>{if(!c||c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill('SIGTERM');}); 
 
 try {
   // ---------------------------------------------------------------- SRS units
