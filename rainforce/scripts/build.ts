@@ -2,6 +2,29 @@
 // Runtime resolves nothing — all library code is compiled in at build time.
 import { mkdir, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+
+// Build-time dependency bootstrap. Fresh checkouts — CI runners, release
+// verification, and the source/release installers — invoke `bun run build`
+// directly; the client bundle resolves preact/htm/@preact/signals from
+// node_modules, so install them first when they are not present yet.
+if (!existsSync("node_modules")) {
+  console.log("Installing build-time dependencies (bun install)…");
+  const install = Bun.spawnSync(["bun", "install"], { stdout: "inherit", stderr: "inherit" });
+  if (install.exitCode !== 0) {
+    console.error("bun install failed: the Preact client bundle needs the build-time dependencies listed in package.json.");
+    process.exit(install.exitCode ?? 1);
+  }
+  // A process's module resolver does not see node_modules created during
+  // its own lifetime, so re-exec the build in a fresh process.
+  if (process.env.RAINFORCE_BUILD_BOOTSTRAPPED !== "1") {
+    const rerun = Bun.spawnSync(["bun", "run", "scripts/build.ts"], {
+      env: { ...process.env, RAINFORCE_BUILD_BOOTSTRAPPED: "1" },
+      stdout: "inherit", stderr: "inherit",
+    });
+    process.exit(rerun.exitCode ?? 0);
+  }
+}
 
 await mkdir("public/assets", { recursive: true });
 
