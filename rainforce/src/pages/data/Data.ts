@@ -132,19 +132,18 @@ export function ResourcesPage() {
   </div>`;
 }
 
+import { BaselineEditor } from "../dual/Dual.ts";
+
 const settingsForm = signal<any>(null);
 export function SettingsPage() {
   if (settingsForm.value === null || settingsForm.value._b !== boot.value) settingsForm.value = { ...boot.value?.settings, _b: boot.value };
   const form = settingsForm;
   const save = async () => {
     markSaving();
-    try {
-      await apiPost("/api/settings", { method: "PATCH" } as any);
-    } catch {}
-    // Use fetch directly to PATCH:
     const res = await fetch("/api/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({
       deadline: form.value.deadline, dailyTargetHours: Number(form.value.daily_target_hours),
       targetTotal: Number(form.value.target_total), targetRW: Number(form.value.target_rw), targetMath: Number(form.value.target_math),
+      ieltsTargetBand: Number(form.value.ielts_target_band), ieltsDeadline: form.value.ielts_deadline || "",
     }) });
     if (res.ok) { markSaved(); toast("Settings saved"); await loadBootstrap(); } else { markFailed(); const e = await res.json(); toast(e.error || "Invalid settings", "err"); }
   };
@@ -163,16 +162,25 @@ export function SettingsPage() {
       <${Button} variant="primary" icon="check" disabled=${!sumValid} onClick=${save}>Save targets<//>
     <//>
     <${Card}><span class="kicker">Campaign calendar</span><h3>Start date</h3>
-      <p class="small muted">Day 1 of the 19-day arc. Changing it shifts the current-day mapping; study records are untouched.</p>
+      <p class="small muted">Day 1 of the 19-day arc. Changing it shifts the current-day mapping and re-derives every day's calendar date; study records are untouched.</p>
       <${StartDateControl} />
+    <//>
+    <${BaselineEditor} />
+    <${Card}><span class="kicker">Second outcome</span><h3>IELTS Academic target</h3>
+      <div class="grid-3" style=${"margin-top:10px"}>
+        <${Field} label="IELTS target band (0–9, half bands)"><${Input} type="number" min="0" max="9" step="0.5" value=${form.value?.ielts_target_band} onInput=${(e: any) => (form.value = { ...form.value, ielts_target_band: e.target.value })} /><//>
+        <${Field} label="IELTS exam date (optional)"><${Input} type="date" value=${form.value?.ielts_deadline || ""} onInput=${(e: any) => (form.value = { ...form.value, ielts_deadline: e.target.value })} /><//>
+        <div class="stack" style=${"gap:4px;justify-content:flex-end"}><span class="xs muted">The band is your goal, never a prediction. Rainforce records assessed bands only.</span></div>
+      </div>
+      <${Button} variant="primary" icon="check" disabled=${!sumValid} onClick=${save}>Save targets<//>
     <//>
     <${Card}><span class="kicker">Appearance</span><h3>Theme</h3>
       <div class="row" style=${"margin-top:10px"}>${(["system", "light", "dark"] as const).map((mode) => Button({ variant: b?.settings?.theme === mode ? "primary" : "ghost", children: mode, onClick: () => setTheme(mode) }))}</div>
     <//>
-    <${Card}><span class="kicker">About</span><h3>Rainforce ${(b?.app?.version as string) || "2.0.0"}</h3>
+    <${Card}><span class="kicker">About</span><h3>Rainforce ${(b?.app?.version as string) || "2.1.0"}</h3>
       <div class="stack xs muted" style=${"gap:4px;margin-top:8px"}>
         <div>Local-first: binds 127.0.0.1 only; no cloud, no telemetry.</div>
-        <div>Database: ${b ? (b.settings ? "rainforce.sqlite (schema v4)" : "") : ""}</div>
+        <div>Database: ${b ? (b.settings ? "rainforce.sqlite (schema v5)" : "") : ""}</div>
         <div>Honest boundaries: original SAT-style items (not College Board); IELTS bands are manually assessed.</div>
       </div>
     <//>
