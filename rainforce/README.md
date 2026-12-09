@@ -1,9 +1,13 @@
 # Rainforce Unified Study System
 
-A private, local-first Rainforce SAT + IELTS Academic learning application. It keeps SAT and IELTS Academic in one application, with guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence.
+A private, local-first Rainforce SAT + IELTS Academic learning application. It keeps SAT and IELTS Academic in one application, with guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence. Version 2.0 is a multi-page, multi-workspace redesign: a 22-route information architecture with SAT and IELTS workspaces, server-side practice/exam sessions, adaptive vocabulary spacing, FTS search, decomposed analytics, and a data inspector — with every existing study record preserved.
 
-## What is included
+## What is included (2.0 highlights first)
 
+- **Multi-page application:** Overview, Plan (timeline + day detail + task drawer), SAT workspace (topic grids, lessons with on-page completion, Desmos mini-course, progress), IELTS workspace (modules, missions, assessment tracker, band history), Practice (library + session runner), Examination Center, Revision (hub, vocabulary deck, mistake library), Analytics (trend, weakness, pace, mocks, attempt history), Resources, Data, and Settings. Command palette: Ctrl+K. Light and dark themes.
+- **Server-side sessions:** practice and exam sessions persist on the server — a reload resumes where you stopped; examination timing is validated server-side; results reveal only after submit.
+- **Performance:** versioned content packs make steady-state boots write-free; the application shell loads a ~5 KB bootstrap instead of the former 211 KB payload.
+- **Data architecture:** SQLite schema v4 (additive) with a pre-upgrade safety copy `rainforce.sqlite.pre-2.0.bak`; backup format v3 (superset; imports v1/v2/v3).
 - **19-day plan:** two section anchors every day, 20 new vocabulary words daily, revision, and no clock-based appointments.
 - **Two lesson pages per topic:** Foundation + Intermediate, then Advanced + Complete Revision. All four official Math and all four Reading & Writing domains are represented.
 - **Desmos mini-course:** nine small lessons from interface basics to functions, intersections, inequalities, transformations, regression, and calculator decisions.
@@ -70,9 +74,9 @@ Default database path:
 ~/.local/share/rainforce/rainforce.sqlite
 ```
 
-You can override the data root with `XDG_DATA_HOME` or set an exact path with `RAINFORCE_DB_PATH` for testing. `SAT_DB_PATH` remains a compatibility alias for existing local setups. SQLite write-ahead logging (WAL) and foreign-key enforcement are enabled by the Bun SQLite driver. Database migrations are versioned in `schema_migrations` (current schema: version 3). JSON backup format is independently versioned (current format: version 2). Version 2 adds inactive-task history and typed IELTS assessment tables; version 3 adds resource references and planned/completed/reviewed activity state. Existing SAT progress is retained during migration.
+You can override the data root with `XDG_DATA_HOME` or set an exact path with `RAINFORCE_DB_PATH` for testing. `SAT_DB_PATH` remains a compatibility alias for existing local setups. SQLite write-ahead logging (WAL) and foreign-key enforcement are enabled by the Bun SQLite driver. Database migrations are versioned in `schema_migrations` (current schema: version 4). JSON backup format is independently versioned (current format: version 3). Version 2 added inactive-task history and typed IELTS assessment tables; version 3 added resource references and planned/completed/reviewed activity state. Version 4 (Rainforce 2.0) adds content packs, the campaign table, practice/exam sessions, SRS vocabulary columns, lesson-read tracking, FTS search, and supporting indexes — all additive. Before the v4 upgrade runs, the installer takes a one-time WAL-checkpointed copy of the database (`rainforce.sqlite.pre-2.0.bak`, never auto-deleted) and verifies it with `integrity_check`. Existing SAT/IELTS progress is fully retained.
 
-Use **Settings → Export local backup** to download a version 2 JSON backup. It includes task completion, attempts, vocabulary review status, revision queue, SAT mock scores, settings, resume position, and all IELTS assessment records, component bands, criterion bands, source references, and feedback. Importing a version 2 backup replaces the saved SAT and IELTS progress with the data in that file. Legacy version 1 SAT backups remain importable; because they contain no IELTS tables, importing one restores SAT data while leaving current IELTS assessment records untouched. Keep one backup outside the project folder. Backups are local and are never uploaded.
+Use **Data → Export backup** to download a version 3 JSON backup. It includes task completion, attempts, vocabulary review status and SRS state, revision queue, SAT mock scores, settings, resume position, practice/exam session history, and all IELTS assessment records, component bands, criterion bands, source references, and feedback. Importing a version 3 backup replaces the saved study progress with the data in that file. Legacy version 1 (SAT-only) and version 2 (SAT + IELTS) backups remain importable; older imports leave the newer tables and columns at their defaults. Keep one backup outside the project folder. Backups are local and are never uploaded.
 
 The HTML, JavaScript, CSS, and lesson source are application files. Checking a task only updates SQLite rows; it does not rewrite the source code.
 
@@ -112,10 +116,10 @@ The server and acceptance tests run on Bun only. The backend uses `Bun.serve` an
 
 - Bluebook itself must be launched separately for official full-length adaptive practice. This web app does not reproduce College Board's secure test environment, adaptive routing algorithm, official question bank, or scaled-score conversion.
 - Its 67 practice questions (including six numeric-response Math items) are original SAT-style learning items, not official questions. Official items are linked through College Board's Student Question Bank and Bluebook; copyrighted official questions are not copied into the app.
-- The timed module simulator uses the official module question count and module time, but its questions are app-authored and fixed-pool. It is not an adaptive second module.
+- The timed module simulator uses the official question count and module time, but its questions are app-authored and fixed-pool. It is not an adaptive second module.
 - The supplied Google Drive folder could not be opened through available browser access. No claims are made about its contents. A ZIP export or the relevant files are needed to inspect it.
 - The sample HTML described in the prompt was not attached. The build therefore uses the master prompt and the verified resource links, not an absent sample design.
-- Legacy version 1 JSON backups do not contain IELTS records. Version 2 backups include the complete SAT + IELTS study record and remain fully local.
+- Legacy version 1 JSON backups do not contain IELTS records. Version 2 backups include the complete SAT + IELTS study record; version 3 additionally carries practice sessions and SRS state. All remain fully local.
 - Offline service-worker caching keeps the application shell and previously loaded GET content available where the browser supports it. Writes require the local server to be running; failed writes are displayed rather than silently accepted.
 - Application startup and the systemd unit are documented and generated by the installer, but this build environment is not the learner's Omarchy machine. The service must be installed and smoke-tested on that machine once copied there.
 
