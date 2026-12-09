@@ -100,7 +100,7 @@ export const Table = ({ columns, rows, rowKey, empty }: Props) => html`
   <div class="table-wrap"><table class="data">
     <thead><tr>${columns.map((c: any) => html`<th class=${c.sortable ? "sortable" : ""} style=${c.align ? "text-align:" + c.align : ""} title=${c.sortable ? "Sort" : undefined}>${c.title}</th>`)}</tr></thead>
     <tbody>${rows.map((r: any, i: number) => html`<tr>${columns.map((c: any) => html`<td class=${c.mono ? "mono" : ""}>${c.render ? c.render(r, i) : nz(r[c.key], "—")}</td>`)}</tr>`)}</tbody>
-  </table></div>}`;
+  </table></div>`}`;
 
 export const Pagination = ({ page, pages, total, onPage }: Props) => html`
   <nav class="pagination" aria-label="Pagination">
