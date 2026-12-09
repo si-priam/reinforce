@@ -33,3 +33,15 @@ Checked on December 6, 2026. Re-check official policies before the exam; externa
 
 - Google Drive open attempt returned an inaccessible page in the available browser context. No Drive content was used.
 - The sample HTML mentioned in the master prompt was not present among the supplied files. No sample-specific design pattern is claimed to have been extracted.
+
+
+## Verified 2026-12-09 (Rainforce 2.1)
+
+- ielts.org — test format pages (Academic): https://ielts.org/take-a-test/test-types/ielts-academic-test — 2h45m total; Listening ~30 min/4 parts/40 questions; Academic Reading 60 min/3 sections/40 questions; Writing 60 min (Task 1 >=150 words ~20 min, Task 2 >=250 words ~40 min, Task 2 weighted higher); Speaking 11-14 min/3 parts.
+- ielts.org — scoring in detail: https://ielts.org/take-a-test/your-results/ielts-scoring-in-detail — overall = average of four components rounded to the nearest half band; .25 rounds up to the next half band, .75 up to the next whole band (official examples 6.25->6.5, 3.875->4.0, 6.125->6.0); Writing/Speaking criteria names; no fixed raw-to-band table (varies by test version).
+- ielts.org — test delivery update: https://ielts.org/news-and-insights/updates-to-ielts-test-delivery — from mid-2026 IELTS is computer-delivered only in most markets (paper discontinued); the historical 10-minute paper Listening transfer time no longer appears on official pages.
+- College Board — structure: https://satsuite.collegeboard.org/sat/whats-on-the-test/structure — R&W 64 min/54 questions in two 32-min modules; Math 70 min/44 in two 35-min modules.
+- College Board — how scores are calculated: https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated — digital SAT scoring is IRT-based: section scores depend on question difficulty and answer patterns, NOT only counts correct; no wrong-answer penalty; two unscored pretest questions per module.
+- College Board — alignment pages (official domain weights): https://satsuite.collegeboard.org/k12-educators/about/alignment/math and .../reading — Math: Algebra ~35%, Advanced Math ~35%, PSDA ~15%, Geometry&Trig ~15%; R&W: Craft and Structure ~28%, Information and Ideas ~26%, Standard English Conventions ~26%, Expression of Ideas ~20%.
+- College Board — paper practice tests list: https://satsuite.collegeboard.org/practice/practice-tests/paper — current full-length SAT practice tests are numbered 4-11 (eight tests; older numbering retired). Rainforce never hardcodes a test number.
+- College Board — Student Question Bank: https://satsuite.collegeboard.org/practice/student-question-bank — free official questions filterable by section, domain, skill, and difficulty.
