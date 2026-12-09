@@ -7,7 +7,10 @@
 import { TOPICS, QUESTIONS, DESMOS_LESSONS } from "../data/curriculum.ts";
 import { CAMPAIGN, DAY_PLAN, RESOURCES } from "../data/plan.ts";
 import { VOCABULARY } from "../data/vocabulary.ts";
-import { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS } from "../data/ielts.ts";
+import { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS, IELTS_BAND_NOTES } from "../data/ielts.ts";
+import { COLLOCATIONS } from "../data/collocations.ts";
+import { blocksForDay, plannedTotals, GATES, CONTINGENCIES } from "../data/day-template.ts";
+import { SHARED_SKILLS } from "../data/shared-skills.ts";
 
 export type Pack = {
   id: string;
@@ -35,7 +38,7 @@ export const REGISTRY: Pack[] = [
   },
   {
     id: "ielts-academic",
-    version: 2,
+    version: 3,
     kind: "exam",
     seed(h) {
       seedIeltsAcademic(h);
@@ -122,7 +125,10 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
   for (const item of RESOURCES as any[]) updateResource.run(item.name,item.kind,item.access,item.supports,item.url,item.recommended,item.id);
   const insertDesmos = db.prepare("INSERT OR IGNORE INTO desmos_lessons(id,sort_order,title,body,practice) VALUES(?,?,?,?,?)");
   for (const [idx,item] of (DESMOS_LESSONS as any[]).entries()) insertDesmos.run(item.id,idx+1,item.title,item.body,item.practice);
-  for (const n of [1,2]) db.prepare("INSERT OR IGNORE INTO mock_tests(id,planned_day,test_date) VALUES(?,?,?)").run(n,n===1?8:15,dayDate(n===1?8:15));
+  // 2.1: four official full-length slots — Day 1 baseline, Day 8 and Day 15
+  // protected checkpoints, Day 18 final dress rehearsal.
+  const mockSlots: [number, number][] = [[3,1],[1,8],[2,15],[4,18]];
+  for (const [id, day] of mockSlots) db.prepare("INSERT OR IGNORE INTO mock_tests(id,planned_day,test_date) VALUES(?,?,?)").run(id, day, dayDate(day));
 }
 
 // ---------------------------------------------------------------------------
@@ -153,9 +159,22 @@ VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
       );
     });
   }
+  // 2.1: the 95-collocation deck joins the shared vocabulary bank (kind=
+  // 'collocation'), 5 per day beside the 20 single-word entries. Idempotent
+  // INSERT OR IGNORE; existing word rows and their review history untouched.
+  const insertCollocation = db.prepare("INSERT OR IGNORE INTO vocabulary(day_num,word,definition,example,kind) VALUES(?,?,?,?,?)");
+  for (const item of COLLOCATIONS) {
+    if (!db.prepare("SELECT id FROM vocabulary WHERE word=?").get(item.phrase)) {
+      insertCollocation.run(item.day, item.phrase, item.meaning, item.example, "collocation");
+    }
+  }
   void dayDate;
 }
 
 // IELTS statics exported for the API layer (bootstrap-era contract preserved
 // for the ielts overview endpoint; served from memory, never from the DB).
-export const IELTS_CONTENT = { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS };
+// The 2.1 program statics (day blocks, gates, contingencies, shared skills,
+// band notes, planned volume) are served the same way — no DB rows, so
+// steady-state boots stay write-free.
+export const IELTS_CONTENT = { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS, IELTS_BAND_NOTES };
+export const PROGRAM_CONTENT = { blocksForDay, plannedTotals, GATES, CONTINGENCIES, SHARED_SKILLS, COLLOCATIONS };
