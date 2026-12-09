@@ -340,3 +340,4 @@ th.sortable { cursor: pointer; user-select: none; }
 
 .divider { border: 0; border-top: 1px solid var(--line); margin: var(--sp-4) 0; }
 .responsive-iframe, .not-provided { display: none; }
+
