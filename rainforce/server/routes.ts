@@ -1,0 +1,238 @@
+// The single source of truth wiring domain handlers to paths. Static paths
+// are registered before parametrized siblings; unknown /api/* is 404 JSON.
+import { json, err, parseBody, now } from "./http/respond.ts";
+import { Router } from "./http/router.ts";
+import { resolveLegacyPath } from "../src/shared/redirects.ts";
+import * as plan from "./domain/plan.ts";
+import * as learning from "./domain/learning.ts";
+import * as practice from "./domain/practice.ts";
+import * as sessions from "./domain/sessions.ts";
+import * as revision from "./domain/revision.ts";
+import * as analytics from "./domain/analytics.ts";
+import * as ielts from "./domain/ielts.ts";
+import * as resources from "./domain/resources.ts";
+import * as backup from "./domain/backup.ts";
+import { applyLessonCompletion } from "./domain/learning.ts";
+import { ftsAvailable } from "./db/migrations.ts";
+
+export function buildRouter(db: any, dbPath: string) {
+  const r = new Router();
+
+  // ---- health + shell ------------------------------------------------------
+  r.route("GET", "/api/health", () => json({ ok: true, host: "127.0.0.1", dbPath, runtime: "bun",
+    topicCount: Number((db.prepare("SELECT COUNT(*) AS n FROM topics").get() as any).n || 0),
+    questionCount: Number((db.prepare("SELECT COUNT(*) AS n FROM questions").get() as any).n || 0),
+    vocabularyCount: Number((db.prepare("SELECT COUNT(*) AS n FROM vocabulary").get() as any).n || 0) }));
+  r.route("GET", "/api/bootstrap", () => json(plan.bootstrap(db)));
+  r.route("GET", "/api/counters", () => json(plan.counters(db)));
+
+  // ---- plan ----------------------------------------------------------------
+  r.route("GET", "/api/plan", () => json({ days: plan.planDays(db), todayDay: plan.currentDay(db), campaignStart: plan.campaignStart(db) }));
+  r.route("GET", "/api/plan/day/:n", (ctx) => {
+    const detail = plan.planDayDetail(db, Number(ctx.params.n));
+    if (!detail) return err("Day not found.", 404);
+    return json(detail);
+  });
+
+  // ---- SAT workspace -------------------------------------------------------
+  r.route("GET", "/api/sat/overview", () => json(learning.satOverview(db)));
+  r.route("GET", "/api/sat/topics", (ctx) => json({ topics: learning.topicCards(db, ctx.url.searchParams.get("subject") || undefined) }));
+  r.route("GET", "/api/sat/progress", () => json(learning.satProgress(db)));
+  r.route("GET", "/api/sat/topic/:id", (ctx) => {
+    const t = learning.getTopic(db, ctx.params.id);
+    if (!t) return err("Topic not found.", 404);
+    return json(t);
+  });
+  r.route("GET", "/api/sat/desmos", () => json({ lessons: resources.desmosLessons(db) }));
+  r.route("GET", "/api/sat/desmos/:id", (ctx) => {
+    const lesson = resources.desmosLesson(db, ctx.params.id);
+    if (!lesson) return err("Desmos lesson not found.", 404);
+    return json({ lesson });
+  });
+
+  // ---- learning -----------------------------------------------------------
+  r.route("POST", "/api/lessons/:key/read", (ctx) => {
+    const result = learning.markLessonRead(db, ctx.params.key);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+
+  // ---- practice + sessions + mistakes -------------------------------------
+  r.route("GET", "/api/questions", (ctx) => json(practice.questionsList(db, ctx.url)));
+  r.route("POST", "/api/practice/attempt", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = practice.recordAttempt(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/practice/sessions", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = sessions.createSession(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result, 201);
+  });
+  r.route("GET", "/api/practice/sessions/:id", (ctx) => {
+    const result = sessions.getSession(db, Number(ctx.params.id));
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/practice/sessions/:id/attempt", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = sessions.sessionAttempt(db, Number(ctx.params.id), body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/practice/sessions/:id/finish", (ctx) => {
+    const result = sessions.finishSession(db, Number(ctx.params.id));
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/practice/mistakes", (ctx) => json(practice.mistakesFeed(db, ctx.url)));
+
+  // ---- revision -----------------------------------------------------------
+  r.route("GET", "/api/revision/queue", () => json(revision.revisionQueue(db)));
+  r.route("GET", "/api/revision/vocabulary", (ctx) => json(revision.vocabularyDeck(db, ctx.url)));
+  r.route("POST", "/api/revision/vocabulary/review", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = revision.reviewVocab(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/revision/:topicId", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = revision.rateTopic(db, ctx.params.topicId, String(body.rating || ""));
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+
+  // ---- vocabulary (legacy contract kept) ----------------------------------
+  r.route("GET", "/api/vocabulary", (ctx) => json(revision.vocabularyDay(db, ctx.url)));
+  r.route("POST", "/api/vocabulary/review", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = revision.reviewVocab(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+
+  // ---- analytics ----------------------------------------------------------
+  r.route("GET", "/api/analytics", () => json(analytics.legacyAnalytics(db)));
+  r.route("GET", "/api/analytics/summary", () => json(analytics.summary(db)));
+  r.route("GET", "/api/analytics/trend", () => json(analytics.trend(db)));
+  r.route("GET", "/api/analytics/domains", () => json(analytics.domains(db)));
+  r.route("GET", "/api/analytics/weakness", () => json(analytics.weakness(db)));
+  r.route("GET", "/api/analytics/pace", () => json(analytics.pace(db)));
+  r.route("GET", "/api/analytics/history", (ctx) => json(analytics.history(db, ctx.url)));
+  r.route("GET", "/api/analytics/mocks", () => json(analytics.mocks(db)));
+
+  // ---- IELTS --------------------------------------------------------------
+  r.route("GET", "/api/ielts/overview", () => json(ielts.ieltsOverview(db)));
+  r.route("GET", "/api/ielts/progress", () => json(ielts.ieltsProgress(db)));
+  r.route("GET", "/api/ielts/statics", () => json(ielts.ieltsStatic()));
+  r.route("GET", "/api/ielts/assessments", () => json({ assessments: ielts.listAssessments(db) }));
+  r.route("POST", "/api/ielts/assessments", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const validation = ielts.validatePayload(body);
+    if (validation) return err(validation);
+    const id = ielts.saveAssessment(db, body);
+    return json({ ok: true, assessment: ielts.listAssessments(db).find((item:any)=>item.id===id) }, 201);
+  });
+  r.route("PUT", "/api/ielts/assessments/:id", async (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isInteger(id) || id < 1) return err("Assessment ID is invalid.");
+    if (!db.prepare("SELECT id FROM ielts_assessments WHERE id=?", ).get(id)) return err("IELTS assessment not found.", 404);
+    const body = await parseBody(ctx.req);
+    const validation = ielts.validatePayload(body);
+    if (validation) return err(validation);
+    ielts.saveAssessment(db, body, id);
+    return json({ ok: true, assessment: ielts.listAssessments(db).find((item:any)=>item.id===id) });
+  });
+  r.route("DELETE", "/api/ielts/assessments/:id", (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isInteger(id) || id < 1) return err("Assessment ID is invalid.");
+    if (!db.prepare("SELECT id FROM ielts_assessments WHERE id=?", ).get(id)) return err("IELTS assessment not found.", 404);
+    ielts.deleteAssessment(db, id);
+    return json({ ok: true });
+  });
+
+  // ---- mocks + resources --------------------------------------------------
+  r.route("POST", "/api/mock", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = resources.recordMock(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/resources", () => json({ resources: resources.listResources(db) }));
+
+  // ---- settings + state ---------------------------------------------------
+  r.route("PATCH", "/api/settings", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const allowed:any={deadline:/^20\d\d-\d\d-\d\d$/,dailyTargetHours:(v:any)=>Number.isFinite(v)&&v>=1&&v<=16,targetTotal:(v:any)=>Number.isInteger(v)&&v>=400&&v<=1600,targetRW:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,targetMath:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,theme:["system","light","dark"],textSize:["comfortable","large"],density:["standard","compact"],startDate:/^\d{4}-\d{2}-\d{2}$/};
+    const current=get(db,"SELECT * FROM settings WHERE id=1"); const next:any={...current,deadline:current.deadline,dailyTargetHours:current.daily_target_hours,targetTotal:current.target_total,targetRW:current.target_rw,targetMath:current.target_math,theme:current.theme,textSize:current.text_size,density:current.density};
+    for (const [key,value] of Object.entries(body)) {
+      if (!(key in allowed)) continue;
+      const rule=allowed[key]; const valid=rule instanceof RegExp?rule.test(String(value)):Array.isArray(rule)?rule.includes(value):rule(value);
+      if (!valid) return err(`Invalid setting: ${key}`);
+      next[key]=value;
+    }
+    if (next.targetRW+next.targetMath!==next.targetTotal && ("targetRW" in body || "targetMath" in body || "targetTotal" in body)) return err("Section targets must add up to the total target.");
+    run(db,`UPDATE settings SET deadline=?,daily_target_hours=?,target_total=?,target_rw=?,target_math=?,theme=?,text_size=?,density=?,updated_at=? WHERE id=1`,next.deadline,next.dailyTargetHours,next.targetTotal,next.targetRW,next.targetMath,next.theme,next.textSize,next.density,now());
+    if (typeof next.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next.startDate)) {
+      plan.setCampaignStart(db, next.startDate);
+    }
+    return json({ok:true,settings:get(db,"SELECT * FROM settings WHERE id=1"),campaignStart:plan.campaignStart(db)});
+  });
+  r.route("POST", "/api/state/route", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const rawRoute = String(body.route||"/").slice(0,500);
+    const route = resolveLegacyPath(rawRoute) || rawRoute; // normalize on write
+    const day=Math.max(1,Math.min(19,Number(body.selectedDay)||2)); const anchor=body.anchor?String(body.anchor).slice(0,180):null;
+    run(db,"UPDATE app_state SET last_route=?,selected_day=?,last_anchor=?,updated_at=? WHERE id=1",route,day,anchor,now());
+    return json({ok:true});
+  });
+  r.route("POST", "/api/tasks/:id", async (ctx) => {
+    const id=decodeURIComponent(ctx.params.id); const body=await parseBody(ctx.req);
+    const complete=body.completed!==false;
+    const task=get(db,"SELECT * FROM tasks WHERE id=? AND active=1",id); if(!task) return err("Task not found.",404);
+    run(db,"UPDATE tasks SET completed=?,completed_at=? WHERE id=?",complete?1:0,complete?now():null,id);
+    if (complete && task.kind==="lesson" && task.topic_id) applyLessonCompletion(db, task.topic_id);
+    return json({ok:true,task:get(db,"SELECT * FROM tasks WHERE id=?", )});
+  });
+
+  // ---- topic (legacy alias) ----------------------------------------------
+  r.route("GET", "/api/topic/:id", (ctx) => {
+    const t = learning.getTopic(db, ctx.params.id);
+    if (!t) return err("Topic not found.", 404);
+    return json(t);
+  });
+
+  // ---- data ----------------------------------------------------------------
+  r.route("GET", "/api/export", () => backup.exportBackup(db));
+  r.route("POST", "/api/import", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = backup.importBackup(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/reset", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    if (body.confirm !== "RESET STUDY PROGRESS") return err("Confirmation text did not match.");
+    backup.resetProgress(db);
+    return json({ ok: true });
+  });
+  r.route("GET", "/api/data/inspect", async () => json(await backup.inspect(db, dbPath, ftsAvailable(db))));
+
+  const all = (d:any, sql:string,...args:any[]) => d.prepare(sql).all(...args);
+  const get = (d:any, sql:string,...args:any[]) => d.prepare(sql).get(...args);
+  const run = (d:any, sql:string,...args:any[]) => d.prepare(sql).run(...args);
+  return r;
+}
+
+// One-time normalization of persisted legacy last_route values (idempotent).
+export function normalizeLegacyRouteState(db: any) {
+  const state = db.prepare("SELECT last_route, selected_day, last_anchor FROM app_state WHERE id=1").get() as any;
+  if (!state?.last_route) return false;
+  const resolved = resolveLegacyPath(state.last_route);
+  if (resolved === state.last_route || resolved === null) return false;
+  db.prepare("UPDATE app_state SET last_route=?,updated_at=? WHERE id=1").run(resolved, now());
+  return true;
+}
