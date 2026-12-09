@@ -2,7 +2,7 @@
 import { now } from "../http/respond.ts";
 
 export const recordMock = (db: any, body: any) => {
-  const id = Number(body.id); if (![1,2].includes(id)) return { error: "Mock test ID must be 1 or 2.", status: 400 as const } as const;
+  const id = Number(body.id); if (![1,2,3,4].includes(id)) return { error: "Mock slot must be 1 (Day 8), 2 (Day 15), 3 (Day 1 baseline), or 4 (Day 18 dress).", status: 400 as const } as const;
   const rw=Number(body.rwScore), math=Number(body.mathScore);
   if (!Number.isInteger(rw)||!Number.isInteger(math)||rw<200||rw>800||math<200||math>800) return { error: "Enter official section scores from 200 to 800.", status: 400 as const } as const;
   const domains=body.domainResults&&typeof body.domainResults==="object"?JSON.stringify(body.domainResults):"{}";

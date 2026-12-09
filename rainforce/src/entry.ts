@@ -15,11 +15,13 @@ import { RevisionPage, VocabularyPage, MistakesPage } from "./pages/revision/Rev
 import { IeltsOverviewPage, IeltsModulePage, IeltsMissionPage, IeltsAssessmentsPage, IeltsProgressPage } from "./pages/ielts/Ielts.ts";
 import { AnalyticsPage, MocksPage, HistoryPage } from "./pages/analytics/Analytics.ts";
 import { DataPage, InspectPage, ResourcesPage, SettingsPage } from "./pages/data/Data.ts";
+import { DualOutcomePage, BaselineEditor } from "./pages/dual/Dual.ts";
 
 // ---- route registration (single source of truth for the 22-route IA).
 // Static paths precede parametrized siblings in each family.
 register("/plan", "Plan", () => PlanPage(), "The 19-day campaign spine");
 register("/plan/day/:n", "Plan · Day", ({ n }) => DayDetailPage({ n }), "Day detail");
+register("/dual", "Outcomes", () => DualOutcomePage(), "Both targets vs real evidence");
 register("/", "Overview", () => OverviewPage(), "What do I do now");
 register("/sat/overview", "SAT Workspace", () => SatOverviewPage(), "Digital SAT position");
 register("/sat/math", "SAT · Math", () => SatIndexPage({ subject: "math" }), "Math topics");
