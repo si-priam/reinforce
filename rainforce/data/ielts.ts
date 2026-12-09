@@ -136,6 +136,28 @@ export const IELTS_CRITERIA = {
   speaking: ["fluency-coherence","lexical-resource","grammatical-range-accuracy","pronunciation"],
 } as const;
 
+/**
+ * Paraphrased band guidance (2.1). Original one-line notes on what each
+ * official criterion measures, plus the official overall-band rounding rule
+ * (ielts.org, "IELTS scoring in detail", verified 2026-12-09). The published
+ * descriptor tables are copyrighted and are NOT reproduced; these are study
+ * glosses only. Rainforce never auto-scores essays or speech.
+ */
+export const IELTS_BAND_NOTES = {
+  criteria: {
+    "task-achievement": "Task Achievement (Task 1): does the report select and summarize the main features accurately, with a clear overview, without inventing causes the data does not show? Higher bands cover all requirements precisely; lower bands misread data or list figures without a synthesis.",
+    "task-response": "Task Response (Task 2): does the essay answer every part of the prompt with a clear, developed position? Higher bands address all requirements and extend ideas with support; lower bands are partial, vague, or off-topic.",
+    "coherence-cohesion": "Coherence and Cohesion: is the response logically organized with clear progression, and are cohesive devices used naturally rather than mechanically? Higher band paragraphs each carry one clear purpose.",
+    "lexical-resource": "Lexical Resource: is vocabulary used with precision, flexibility, and natural collocation, with rare errors? Higher bands paraphrase accurately and choose exact words; lower bands repeat, over-rely on one phrase set, or make word-choice errors.",
+    "grammatical-range-accuracy": "Grammatical Range and Accuracy: does the writing use a variety of structures accurately — complex sentences, correct boundaries and agreement? Higher bands show frequent error-free sentences; errors rarely block meaning.",
+    "fluency-coherence": "Fluency and Coherence (Speaking): does speech flow with natural pauses, connected ideas, and long turns developed without memorized scripts? Higher bands extend answers and self-correct smoothly.",
+    "pronunciation": "Pronunciation: are sounds, word stress, and intonation clear enough to be easily understood? Higher bands show sustained control of stress and rhythm, not an accent-free imitation.",
+  },
+  overallRule: "Official rule (ielts.org, verified 2026-12-09): the overall band is the average of the four component band scores, rounded to the nearest half band; an average ending in .25 rounds up to the next half band, and an average ending in .75 rounds up to the next whole band. Rainforce shows this as a suggestion only — always record the band your assessor reported.",
+  bandScale: "Bands run from 0 to 9 in half-band steps. The four criteria within each Writing task and within Speaking are weighted equally; the task band is their average. In the full Writing test, Task 2 carries roughly twice the weight of Task 1.",
+  rawConversion: "There is no fixed official raw-to-band table: the number of marks needed for a band varies slightly between test versions (ielts.org). Record manually assessed bands; never convert raw counts yourself.",
+} as const;
+
 /** Compact teaching material shown inside the existing IELTS module views. */
 export const IELTS_LESSONS = [
   {
