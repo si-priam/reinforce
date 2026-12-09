@@ -13,6 +13,9 @@ const NAV = [
     { path: "/", label: "Overview", icon: "home" },
     { path: "/plan", label: "Plan", icon: "calendar" },
   ] },
+  { group: "Outcomes", items: [
+    { path: "/dual", label: "Outcomes", icon: "target" },
+  ] },
   { group: "SAT", items: [
     { path: "/sat", label: "SAT Workspace", icon: "target" },
     { path: "/sat/math", label: "Math", icon: "square" },

@@ -4,7 +4,7 @@
 import { now } from "../http/respond.ts";
 import { IELTS_CONTENT } from "../../content/packs.ts";
 
-const { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS } = IELTS_CONTENT;
+const { IELTS_PILLARS, IELTS_ACTIONS, IELTS_MISSIONS, IELTS_RESOURCES, IELTS_CRITERIA, IELTS_LESSONS, IELTS_BAND_NOTES } = IELTS_CONTENT;
 
 const all = (db:any, sql:string,...args:any[]) => db.prepare(sql).all(...args);
 const get = (db:any, sql:string,...args:any[]) => db.prepare(sql).get(...args);
@@ -113,7 +113,7 @@ export const saveAssessment = (db:any,body:any,id:number|null=null) => {
 export const deleteAssessment = (db:any,id:number) => { run(db,"DELETE FROM ielts_assessments WHERE id=?",id); };
 
 // IELTS statics (bootstrap-era contract, served from the content pack).
-export const ieltsStatic = () => ({ pillars: IELTS_PILLARS, actions: IELTS_ACTIONS, missions: IELTS_MISSIONS, resources: IELTS_RESOURCES, lessons: IELTS_LESSONS, criteria: IELTS_CRITERIA });
+export const ieltsStatic = () => ({ pillars: IELTS_PILLARS, actions: IELTS_ACTIONS, missions: IELTS_MISSIONS, resources: IELTS_RESOURCES, lessons: IELTS_LESSONS, criteria: IELTS_CRITERIA, bandNotes: IELTS_BAND_NOTES });
 
 export const ieltsOverview = (db:any) => {
   const assessments = listAssessments(db);
@@ -124,7 +124,7 @@ export const ieltsOverview = (db:any) => {
     const bands = bandsFor(module);
     const lesson = (IELTS_LESSONS as any[]).find((l) => l.module===module);
     return {
-      module, lesson: lesson ? { title: lesson.title, pages: lesson.pages } : null,
+      module, lesson: lesson ? { title: lesson.title, principle: lesson.principle } : null,
       lessonsRead: null, assessmentsLogged: relevant.length, latestBand: bands.length ? bands[bands.length-1].band : null,
       bandsTotal: bands.length,
     };
