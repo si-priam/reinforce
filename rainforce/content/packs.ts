@@ -55,7 +55,7 @@ function seedSatCore({ db, now, dayDate, slug }: SeedHelpers) {
 VALUES(?,?,?,?,?,?,?,?)`);
   const updateTopic = db.prepare(`UPDATE topics SET subject=?, domain=?, title=?, skills_json=?, prerequisites_json=?, summary=?, content_json=? WHERE id=?`);
   for (const topic of TOPICS as any[]) {
-    const row = [topic.subject, topic.domain, topic.title, JSON.stringify(topic.skills), JSON.stringify(topic.prerequisites), topic.summary, JSON.stringify(topic.topic)];
+    const row = [topic.subject, topic.domain, topic.title, JSON.stringify(topic.skills), JSON.stringify(topic.prerequisites), topic.summary, JSON.stringify(topic)];
     insertTopic.run(topic.id, ...row);
     updateTopic.run(...row, topic.id);
     db.prepare("INSERT OR IGNORE INTO mastery(topic_id,status) VALUES(?,'not-started')").run(topic.id);

@@ -1,6 +1,6 @@
 {
   "name": "rainforce",
-  "version": "1.2.2",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Rainforce local-first SAT and IELTS Academic learning system.",
@@ -12,5 +12,10 @@
   },
   "engines": {
     "bun": ">=1.2.0"
+  },
+  "devDependencies": {
+    "@preact/signals": "^2.11.4",
+    "htm": "^3.1.1",
+    "preact": "^11.3.0"
   }
 }

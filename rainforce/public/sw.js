@@ -1,5 +1,5 @@
-const SHELL_CACHE = "rainforce-shell-v5";
-const DATA_CACHE = "rainforce-data-v2";
+const SHELL_CACHE = "rainforce-shell-v6";
+const DATA_CACHE = "rainforce-data-v3";
 const SHELL = ["/", "/index.html", "/assets/app.js", "/assets/styles.css", "/manifest.webmanifest", "/favicon.svg"];
 
 self.addEventListener("install", (event) => {
