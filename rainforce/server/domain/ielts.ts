@@ -124,7 +124,7 @@ export const ieltsOverview = (db:any) => {
     const bands = bandsFor(module);
     const lesson = (IELTS_LESSONS as any[]).find((l) => l.module===module);
     return {
-      module, lesson: lesson ? { title: lesson.title, principle: lesson.principle } : null,
+      module, lesson: lesson ? { title: lesson.title, pages: lesson.pages } : null,
       lessonsRead: null, assessmentsLogged: relevant.length, latestBand: bands.length ? bands[bands.length-1].band : null,
       bandsTotal: bands.length,
     };
