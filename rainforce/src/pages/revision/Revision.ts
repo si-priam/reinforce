@@ -129,8 +129,12 @@ export function MistakesPage() {
     params.set("pageSize", String(mQuery.value.pageSize));
     sg.value = { loading: false, data: await apiGet("/api/practice/mistakes?" + params), error: null };
   });
+  const tribunal = cachedSignal("tribunal:now", async (sg: any) => {
+    sg.value = { loading: false, data: await apiGet("/api/errors/tribunal"), error: null };
+  });
   if (s.value.loading) return Skeleton({ lines: 6 });
   const d = s.value.data;
+  const t = tribunal.value.data;
   const requiz = async () => {
     const ids = (d.items || []).filter((i: any) => i.kind === "attempt").map((i: any) => i.questionId);
     if (!ids.length) return toast("No question mistakes to re-quiz", "err");
@@ -141,8 +145,11 @@ export function MistakesPage() {
   };
   return html`<div class="stack" style=${"gap:16px"}>
     <nav class="crumbs"><a href="/revision">Revision</a><span class="sep">/</span><span>Mistake library</span></nav>
-    <div class="page-head"><div><span class="kicker">Wrong or low-confidence</span><h1 style=${"font-size:24px"}>Mistake library</h1></div>
+    <div class="page-head"><div><span class="kicker">Wrong or low-confidence</span><h1 style=${"font-size:24px"}>Mistake library · Error tribunal</h1></div>
       <div class="actions"><${Button} variant="primary" icon="refresh" onClick=${requiz}>Re-quiz these<//></div></div>
+
+    ${t ? ErrorTribunal({ t, reload: () => { refreshKey("tribunal:now"); refreshKey(mKey()); } }) : Skeleton({ lines: 3 })}
+
     ${d.total === 0 ? EmptyState({ icon: "check", title: "No mistakes recorded yet", body: "Wrong answers, unsure and guessed attempts, plus missed vocabulary will collect here." }) : html`
     <${Table} columns=${[
       { key: "kind", title: "Type", render: (r: any) => Badge({ variant: r.kind === "attempt" ? "danger" : "warning", children: r.kind }) },
@@ -154,6 +161,60 @@ export function MistakesPage() {
     <${Pagination} page=${d.page} pages=${d.pages} total=${d.total} onPage=${(p: number) => { mQuery.value = { ...mQuery.value, page: p }; mLoad(); }} />`}
     ${mDrawer.value ? MistakeDrawer(mDrawer) : null}
   </div>`;
+}
+
+const CATEGORIES: [string, string][] = [["concept", "Concept"], ["trap", "Trap"], ["careless", "Careless"], ["pace", "Pace"], ["knowledge-gap", "Knowledge gap"]];
+
+// The daily tribunal: classify every miss, write the one-line lesson, re-quiz
+// on the ladder, and clear errors only after two consecutive clean re-quizzes.
+function ErrorTribunal({ t, reload }: { t: any; reload: () => void }) {
+  const stats = t.stats || { total: 0, open: 0, cleared: 0, unclassified: 0, dueNow: 0, clearRate: null };
+  const save = async (id: number, form: FormData) => {
+    const body: any = {};
+    const category = form.get("category");
+    if (category) body.category = category;
+    if (form.get("missedClue")) body.missedClue = form.get("missedClue");
+    if (form.get("correctReasoning")) body.correctReasoning = form.get("correctReasoning");
+    if (form.get("lesson")) body.lesson = form.get("lesson");
+    try { await apiPost(`/api/errors/${id}/classify`, body); toast("Saved."); reload(); } catch {}
+  };
+  const requiz = async (id: number, correct: boolean) => {
+    try { const r = await apiPost<any>(`/api/errors/${id}/requiz`, { correct }); toast(r.note || "Recorded."); reload(); } catch {}
+  };
+  return html`<${Card}>
+    <div class="card-header"><div><span class="kicker">Error tribunal</span><h3>Open errors: ${stats.open}</h3></div>
+      <div class="row" style=${"gap:8px"}>
+        <${Badge} variant=${stats.clearRate !== null && stats.clearRate >= 50 ? "success" : ""}>clear rate ${stats.clearRate ?? "—"}%<//>
+        ${stats.unclassified ? Badge({ variant: "warning", children: stats.unclassified + " unclassified" }) : null}
+      </div></div>
+    <div class="card-body stack">
+      <p class="xs muted" style=${"margin:0"}>${t.note || ""} Due now: ${stats.dueNow}. Every miss needs one category, the missed clue, and a one-line lesson ("When I see X, I will Y").</p>
+      ${(t.queue || []).length === 0 ? html`<div class="banner info">${stats.open > 0 ? "Nothing is due on the ladder right now — re-quizzes return on their spaced rungs." : "The open-error queue is empty. New misses appear here automatically."}</div>` : null}
+      ${(t.queue || []).map((e: any) => html`
+        <div class="stack" style=${"gap:8px;padding:10px;border:1px solid var(--line);border-radius:10px"}>
+          <div class="spread">
+            <div class="small"><b>${e.kind === "vocabulary" ? "Vocabulary: " + e.vocabWord : (e.questionStem || "").slice(0, 100)}</b></div>
+            <div class="row" style=${"gap:6px"}>${e.confidence ? Badge({ variant: e.confidence === "sure" ? "danger" : "", children: "confident-wrong" }) : null}${e.cleanStreak ? Badge({ variant: "success", children: e.cleanStreak + " clean" }) : null}</div>
+          </div>
+          ${e.topicTitle ? html`<div class="xs muted">${e.topicTitle} · entered ${fmtDate(e.createdAt)}</div>` : null}
+          ${e.category ? html`<div class="xs">Category: <b>${e.category}</b>${e.lesson ? " · " + e.lesson : ""}</div>` : html`
+            <form class="stack" style=${"gap:6px"} onSubmit=${(ev: any) => { ev.preventDefault(); save(e.id, new FormData(ev.target)); }}>
+              <div class="grid-3">
+                <select class="input" name="category" aria-label="Error category">${CATEGORIES.map(([k, v]) => html`<option value=${k}>${v}</option>`)}</select>
+                <input class="input" name="missedClue" placeholder="Missed clue (30-second capture)" aria-label="Missed clue" />
+                <input class="input" name="lesson" placeholder="When I see X, I will Y" aria-label="One-line lesson" />
+              </div>
+              <div><${Button} size="sm" type="submit">Save classification<//></div>
+            </form>`}
+          <div class="row" style=${"gap:8px"}>
+            <${Button} size="sm" variant="primary" icon="check" onClick=${() => requiz(e.id, true)}>Re-quiz: I got it right<//>
+            <${Button} size="sm" variant="danger" icon="x" onClick=${() => requiz(e.id, false)}>Re-quiz: I got it wrong<//>
+            <span class="xs muted">ladder rung ${e.ladderStep + 1} · next due ${fmtDate(e.nextDue)}</span>
+          </div>
+        </div>`)}
+      ${(t.openAll || []).length > (t.queue || []).length ? html`<p class="xs muted" style=${"margin:0"}>${(t.openAll || []).length - (t.queue || []).length} more open error(s) waiting on future rungs.</p>` : null}
+    </div>
+  <//>`;
 }
 
 function MistakeDrawer(drawer: any) {
