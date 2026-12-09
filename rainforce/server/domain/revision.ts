@@ -1,8 +1,11 @@
 // Revision engine: queue, topic ratings (extended ladder), the vocabulary
 // deck with FTS search + pagination, and SRS v2 vocabulary reviews.
+// 2.1: a "missed" vocabulary review also opens an error-log entry so the
+// daily tribunal covers vocabulary alongside question misses.
 import { now } from "../http/respond.ts";
 import { nextVocabState, nextTopicInterval } from "../../src/shared/srs.ts";
 import { ftsAvailable } from "../db/migrations.ts";
+import { captureVocabError } from "./errors.ts";
 
 export const revisionQueue = (db: any) => {
   const due = (db.prepare("SELECT r.topic_id,t.title,t.subject,t.domain,r.next_due,r.interval_days,r.difficulty FROM revision_queue r JOIN topics t ON t.id=r.topic_id WHERE r.next_due<=? ORDER BY r.next_due").all(now()) as any[]);
@@ -76,10 +79,14 @@ export const reviewVocab = (db: any, body: any) => {
   db.prepare("UPDATE vocabulary SET status=?,next_review=?,last_review=?,correct_streak=?,ease=?,reps=?,lapse=? WHERE id=?")
     .run(status, due, now(), streak, next.ease, next.reps, next.lapse, id);
   db.prepare("INSERT INTO vocabulary_reviews(vocabulary_id,rating,reviewed_at,due_at,ease_after) VALUES(?,?,?,?,?)").run(id, rating, now(), due, next.ease);
+  if (rating === "missed") captureVocabError(db, id);
   return { ok: true, item: db.prepare("SELECT * FROM vocabulary WHERE id=?").get(id), dueAt: due, srs: { ease: next.ease, reps: next.reps, lapse: next.lapse, intervalDays: next.intervalDays } } as const;
 };
 
 export const vocabularyDay = (db: any, url: URL) => {
   const day = Number(url.searchParams.get("day") || 1);
-  return { day, words: db.prepare("SELECT * FROM vocabulary WHERE day_num=? ORDER BY id").all(day), due: db.prepare("SELECT * FROM vocabulary WHERE next_review IS NOT NULL AND next_review<=? ORDER BY next_review LIMIT 50").all(now()) };
+  const kind = url.searchParams.get("kind");
+  const clauses = ["day_num=?"]; const args: any[] = [day];
+  if (kind === "word" || kind === "collocation") { clauses.push("kind=?"); args.push(kind); }
+  return { day, words: db.prepare(`SELECT * FROM vocabulary WHERE ${clauses.join(" AND ")} ORDER BY id`).all(...args), due: db.prepare("SELECT * FROM vocabulary WHERE next_review IS NOT NULL AND next_review<=? ORDER BY next_review LIMIT 50").all(now()) };
 };

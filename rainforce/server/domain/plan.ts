@@ -1,7 +1,12 @@
 // Plan engine: campaign days/tasks/current-day/campaign configuration.
 // The fixed 19-day calendar semantics are preserved byte-for-byte; only the
 // start-date constant becomes data (campaign.start_date).
+// 2.1: day detail also serves the battle-block template, and changing the
+// campaign start re-derives every days.date from the new start.
 import { now } from "../http/respond.ts";
+import { readFileSync } from "node:fs";
+import { blocksForDay } from "../../data/day-template.ts";
+import { deriveDayDates } from "../db/migrations.ts";
 
 const START_DATE_DEFAULT = "2026-12-07";
 
@@ -17,6 +22,10 @@ export const campaignStart = (db: any): string =>
 
 export const setCampaignStart = (db: any, date: string) => {
   db.prepare("UPDATE campaign SET start_date=?,updated_at=? WHERE id=1").run(date, now());
+  // The displayed calendar must follow the campaign: dates are derived from
+  // the start (start + day − 1). Only the date column changes — tasks and
+  // every learner row stay untouched.
+  deriveDayDates(db);
 };
 
 export const dayWithTasks = (db: any, dayNum: number) => {
@@ -43,7 +52,10 @@ export const planDayDetail = (db: any, dayNum: number) => {
   };
   const prev = dayNum > 1 ? dayNum - 1 : null;
   const next = dayNum < 19 ? dayNum + 1 : null;
-  return { ...day, topics, prevDay: prev, nextDay: next, today: currentDay(db) };
+  // 2.1: the battle-block template rides along with the day detail (static
+  // plan metadata — minutes and item quotas per block; not a scheduler).
+  const blocks = blocksForDay(dayNum).map((b) => ({ code: b.code, title: b.title, minutes: b.minutes, items: b.items, kind: b.kind, note: b.note }));
+  return { ...day, topics, blocks, prevDay: prev, nextDay: next, today: currentDay(db) };
 };
 
 // Slim counters for the bootstrap shell (one query each, no content blobs).
@@ -55,6 +67,7 @@ export const counters = (db: any) => {
   const dueTopics = db.prepare("SELECT COUNT(*) AS count FROM revision_queue WHERE next_due<=?").get(now()) as any;
   const mocks = db.prepare("SELECT id,planned_day,test_date,rw_score,math_score,total_score,submitted_at FROM mock_tests ORDER BY id").all() as any[];
   const dayTask = (day: number) => db.prepare("SELECT COUNT(*) AS n, SUM(completed) AS c FROM tasks WHERE day_num=? AND active=1").get(day) as any;
+  const openErrors = db.prepare("SELECT COUNT(*) AS n FROM error_entries WHERE status='open'").get() as any;
   return {
     tasks: { total: Number(taskCounts?.total || 0), completed: Number(taskCounts?.completed || 0) },
     attempts: { total: Number(attempts?.total || 0), correct: Number(attempts?.correct || 0), accuracy: attempts?.total ? Math.round(100 * attempts.correct / attempts.total) : null },
@@ -62,6 +75,7 @@ export const counters = (db: any) => {
     vocabDue: Number(vocabDue?.count || 0),
     dueTopicsCount: Number(dueTopics?.count || 0),
     mocks: mocks.map((m) => ({ ...m, submittedAt: m.submitted_at })),
+    openErrors: Number(openErrors?.n || 0),
     today: { completed: Number(dayTask(currentDay(db))?.c || 0), total: Number(dayTask(currentDay(db))?.n || 0) },
   };
 };
@@ -86,6 +100,17 @@ export const bootstrap = (db: any) => {
       route: state.last_route, day: Number(state.selected_day), anchor: state.last_anchor,
       openSessions,
     },
-    app: { version: "2.0.0", packVersions: Object.fromEntries((db.prepare("SELECT pack_id, version FROM content_packs").all() as any[]).map((p) => [p.pack_id, p.version])) },
+    app: { version: APP_VERSION, packVersions: Object.fromEntries((db.prepare("SELECT pack_id, version FROM content_packs").all() as any[]).map((p) => [p.pack_id, p.version])) },
   };
 };
+
+// The one place the shipped version string lives (package.json is the source
+// of truth; release automation reads the same value).
+const APP_VERSION = (() => {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+    return String(pkg.version || "2.1.0");
+  } catch {
+    return "2.1.0";
+  }
+})();

@@ -1,7 +1,9 @@
 // Practice engine: question listing, attempt recording (logic ported verbatim
 // from 1.2.2, including the numeric SPR parser), and the mistake library feed.
-// Session lifecycle lives in sessions.ts.
+// Session lifecycle lives in sessions.ts. 2.1: wrong attempts also open an
+// error-log entry for the daily tribunal (capture, then classify).
 import { now } from "../http/respond.ts";
+import { captureAttemptError } from "./errors.ts";
 
 // Ported verbatim from the 1.2.2 /api/practice/attempt handler.
 export const parseNumericAnswer = (value: string): number | null => {
@@ -48,6 +50,12 @@ export const recordAttempt = (db: any, body: any) => {
   db.prepare("INSERT INTO attempts(question_id,topic_id,selected_answer,correct,mode,time_ms,confidence,created_at) VALUES(?,?,?,?,?,?,?,?)")
     .run(question.id, question.topic_id, selected, correct ? 1 : 0, mode, timeMs, confidence, now());
   const attemptId = Number((db.prepare("SELECT id FROM attempts ORDER BY id DESC LIMIT 1").get() as any).id);
+  if (!correct) {
+    // Error-log v2: every wrong attempt opens a tribunal entry (idempotent;
+    // the 30-second classification happens later in the tribunal). Exam
+    // misses are captured the same way — the tribunal runs after submit.
+    captureAttemptError(db, attemptId, question.id, question.topic_id, confidence ?? null);
+  }
   const rows = db.prepare("SELECT COUNT(*) AS n,SUM(correct) AS c,SUM(CASE WHEN q.difficulty='Hard' AND a.correct=1 THEN 1 ELSE 0 END) AS hard,MIN(a.created_at) AS first_at,MAX(a.created_at) AS last_at FROM attempts a JOIN questions q ON q.id=a.question_id WHERE a.topic_id=?").get(question.topic_id) as any;
   const n = Number(rows.n || 0), c = Number(rows.c || 0), hard = Number(rows.hard || 0);
   const retention = rows.first_at && rows.last_at && (new Date(rows.last_at).getTime() - new Date(rows.first_at).getTime() >= 86400000);
