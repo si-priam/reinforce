@@ -161,7 +161,7 @@ export const plannedTotals = () => {
       minutes += block.minutes;
       if (block.items !== null) {
         items += block.items;
-        if ((["mock", "external", "mixed", "grammar", "tribunal", "lesson", "srs", "taper"] as string[]).includes(block.kind)) timedItems += block.items;
+        if (["mock", "external", "mixed", "grammar", "tribunal", "lesson", "srs", "taper"].includes(block.kind)) timedItems += block.items;
       }
     }
   }
