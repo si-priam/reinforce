@@ -11,6 +11,11 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { Database } from "bun:sqlite";
 import { resolveLegacyPath, LEGACY_REDIRECTS } from "../src/shared/redirects.ts";
+import { computeSuggestedOverall } from "../src/shared/bands.ts";
+import { SHARED_SKILLS } from "../data/shared-skills.ts";
+import { TOPICS } from "../data/curriculum.ts";
+import { IELTS_ACTIONS } from "../data/ielts.ts";
+import { plannedTotals } from "../data/day-template.ts";
 import { nextVocabState, nextTopicInterval } from "../src/shared/srs.ts";
 
 const temp=await mkdtemp(join(tmpdir(),'satcc-test-'));
@@ -36,7 +41,7 @@ const stop=()=>new Promise(resolve=>{if(!child||child.exitCode!==null||child.sig
 const wait=async(b=base)=>{for(let i=0;i<120;i++){try{const r=await fetch(`${b}/api/health`);if(r.ok)return await r.json();}catch{}await new Promise(r=>setTimeout(r,250));}throw new Error('Server did not start.');};
 const req=async(path,method='GET',body)=>{const r=await fetch(`${base}${path}`,{method,headers:{'content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});const data=(r.headers.get('content-type')||'').includes('json')?await r.json():await r.text();return {status:r.status,data};};
 const startOn=(dbPath,serverPort)=>{const c=spawn(process.execPath,['run','server/index.ts'],{cwd:process.cwd(),env:{...process.env,HOME:temp,XDG_DATA_HOME:join(temp,'data'),RAINFORCE_DB_PATH:dbPath,PORT:String(serverPort)},stdio:['ignore','pipe','pipe']});c.stdout.on('data',d=>process.stdout.write(d));c.stderr.on('data',d=>process.stderr.write(d));return c;};
-const stopIt=(c)=>new Promise(resolve=>{if(!c||c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill('SIGTERM');}); 
+const stopIt=(c)=>new Promise(resolve=>{if(!c||c.exitCode!==null||c.signalCode!==null)return resolve();c.once('exit',resolve);c.kill('SIGTERM');});
 
 try {
   // ---------------------------------------------------------------- SRS units
@@ -82,7 +87,7 @@ try {
 
   start();
   const health=await wait();
-  assert.equal(health.ok,true);assert.equal(health.runtime,"bun");assert.equal(health.topicCount,26);assert.equal(health.vocabularyCount,380);
+  assert.equal(health.ok,true);assert.equal(health.runtime,"bun");assert.equal(health.topicCount,26);assert.equal(health.vocabularyCount,475,'380 words + 95 collocations');
 
   // --------------------------------------------- bootstrap shell + counters
   const bootstrapResponse=await fetch(`${base}/api/bootstrap`);
@@ -119,7 +124,8 @@ try {
     assert.equal(detail.tasks.some(t=>t.kind==='lesson'&&t.href.startsWith('/math/')),true);
     assert.equal(detail.tasks.some(t=>t.kind==='lesson'&&t.href.startsWith('/reading/')),true);
     const v=(await req(`/api/vocabulary?day=${d.day_num}`)).data;
-    assert.equal(v.words.length,20);
+    assert.equal(v.words.length,25,'20 words + 5 collocations per day');
+    assert.equal(v.words.filter((w:any)=>w.kind==='collocation').length,5);
     assert.ok(v.words.every(w=>w.example&&w.example.length>35&&!w.example.startsWith('In this context')),'vocabulary has contextual example sentences');
     const total=detail.tasks.reduce((n,t)=>n+t.estimate_min,0);
     assert.ok(total>=(d.day_num===12?420:450),`Day ${d.day_num} should remain near the approved study window`);
@@ -158,6 +164,7 @@ try {
   assert.deepEqual([...new Set(ieltsStatics.lessons.map(lesson=>lesson.module))].sort(),['listening','reading','speaking','writing'],'all four IELTS skill modules have lesson content');
   assert.equal(new Set(ieltsStatics.missions.flatMap(mission=>mission.actionIds)).size,64,'all 64 curriculum actions are placed in fixed missions');
   assert.ok(ieltsStatics.resources.some(r=>r.id==='idp-bangladesh-practice'),'Bangladesh partner resource is present');
+  assert.ok(ieltsStatics.bandNotes&&ieltsStatics.bandNotes.overallRule.includes('.25')&&ieltsStatics.bandNotes.overallRule.includes('.75'),'official band rounding rule is served with the criteria notes');
   const ieltsOverview=(await req('/api/ielts/overview')).data;
   assert.equal(ieltsOverview.modules.length,5);
   assert.ok(ieltsOverview.boundary.length>0,'the honest boundary statement appears once at workspace level');
@@ -264,11 +271,11 @@ try {
     assert.ok(search.items.length>0&&search.total>0,'search finds matching words');
     assert.ok(search.items.every(w=>(w.word+w.definition+w.example).toLowerCase().includes('region')),'search results match the query');
     const page1=(await req('/api/revision/vocabulary?page=1&pageSize=25')).data;
-    assert.equal(page1.pageSize,25);assert.equal(page1.total,380);assert.equal(page1.items.length,25);
+    assert.equal(page1.pageSize,25);assert.equal(page1.total,475);assert.equal(page1.items.length,25);
     const page16=(await req('/api/revision/vocabulary?page=16&pageSize=25')).data;
-    assert.equal(page16.items.length,5,'380 words paginate to 15x25 + 5');
+    assert.equal(page16.items.length,25,'475 items paginate to 19x25');
     const dayFilter=(await req('/api/revision/vocabulary?day=2')).data;
-    assert.equal(dayFilter.items.length,20);
+    assert.equal(dayFilter.items.length,25);
   }
 
   // ----------------------------------------------------------- mistake library
@@ -336,11 +343,11 @@ try {
   const ieltsRecords=(await req('/api/ielts/assessments')).data.assessments;assert.equal(ieltsRecords.length,6);
   const updatedSpeaking=await req(`/api/ielts/assessments/${speaking.data.assessment.id}`,'PUT',{assessmentDate:'2026-12-13',type:'speaking',title:'Updated speaking session',scores:[{component:'speaking',band:7.5}]});assert.equal(updatedSpeaking.status,200);assert.equal(updatedSpeaking.data.assessment.scores[0].band,7.5);
   assert.equal((await req(`/api/ielts/assessments/${writing2.data.assessment.id}`,'DELETE')).status,200);
-  const separated=(await req('/api/bootstrap')).data;assert.equal(separated.counters.mocks[0].total_score,1590);assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5);
+  const separated=(await req('/api/bootstrap')).data;assert.equal(separated.counters.mocks.find((m:any)=>m.id===1).total_score,1590);assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5);
 
   // -------------------------------------------------------- backup v3 round-trip
   const backup=(await req('/api/export')).data;
-  assert.equal(backup.schemaVersion,3,'backup format is v3');
+  assert.equal(backup.schemaVersion,4,'backup format is v4 (2.1 superset)');
   assert.ok(backup.tables.attempts.length>=3);assert.ok(backup.tables.revision_queue.length>=1);
   assert.equal(backup.tables.ielts_assessments.length,5,'v3 backup includes every IELTS assessment');
   assert.ok(backup.tables.ielts_assessment_scores.length>=8,'v3 backup includes IELTS component scores');
@@ -358,12 +365,12 @@ try {
   const styleAsset=await (await fetch(`${base}/assets/styles.css`)).text();
   assert.match(styleAsset,/--navy|--canvas/,'stylesheet is token-driven');
   const serviceWorker=await (await fetch(`${base}/sw.js`)).text();
-  assert.match(serviceWorker,/rainforce-shell-v6/,'the shell cache was versioned for the 2.0 release');
+  assert.match(serviceWorker,/rainforce-shell-v7/,'the shell cache was versioned for the 2.1 release');
   await stop();start();await wait();
   const afterRestart=(await req('/api/bootstrap')).data;
   assert.ok(afterRestart.counters.tasks.total>100,'task totals survive server restart');
   assert.ok(afterRestart.counters.attempts.total>=3,'practice attempts survive server restart');
-  assert.equal(afterRestart.counters.mocks[0].total_score,1590,'mock result survives server restart');
+  assert.equal(afterRestart.counters.mocks.find((m:any)=>m.id===1).total_score,1590,'mock result survives server restart');
   assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5,'IELTS scores and planned records survive server restart');
   assert.equal(afterRestart.settings.daily_target_hours,7.5,'settings survive server restart');
   const day1After=(await req('/api/plan/day/1')).data;
@@ -387,17 +394,17 @@ try {
   const restoredSessions=(await req('/api/practice/sessions/1')).data;
   assert.ok(restoredSessions.session.finishedAt,'v3 import restores finished session state');
   const restoredBackup=(await req('/api/export')).data;
-  assert.equal(restoredBackup.schemaVersion,3);
+  assert.equal(restoredBackup.schemaVersion,4);
   assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores the revision queue');
 
   // ---------------------------------------------------------- data inspection
   const inspect=(await req('/api/data/inspect')).data;
   assert.equal(inspect.integrity,'ok');
-  assert.equal(inspect.schemaVersion,4);
-  assert.ok(inspect.packs['sat-core']===2&&inspect.packs['ielts-academic']===2);
+  assert.equal(inspect.schemaVersion,5);
+  assert.ok(inspect.packs['sat-core']===2&&inspect.packs['ielts-academic']===3,'collocation pack upgrade recorded');
   assert.ok(typeof inspect.dbSizeBytes==='number');
   assert.ok(inspect.ftsAvailable===true||inspect.ftsAvailable===false,'FTS availability is reported');
-  assert.ok(inspect.counts.vocabulary===380);
+  assert.ok(inspect.counts.vocabulary===475);
 
   // ---------------------------------------------------- deep routes and reset
   const deep=await fetch(`${base}/math/algebra/linear-equations/foundation`);
@@ -406,9 +413,138 @@ try {
   const reset=await req('/api/reset','POST',{confirm:'RESET STUDY PROGRESS'});assert.equal(reset.status,200);
   const clean=(await req('/api/bootstrap')).data;
   assert.equal(clean.counters.attempts.total,0);assert.ok(clean.counters.tasks.completed===0);
-  assert.equal(clean.counters.mocks[0].total_score,null);
+  assert.equal(clean.counters.mocks.find((m:any)=>m.id===1).total_score,null);
   assert.equal((await req('/api/ielts/assessments')).data.assessments.length,0,'reset clears IELTS assessments');
   const badReset=await req('/api/reset','POST',{confirm:'nope'});assert.equal(badReset.status,400,'reset requires the typed confirmation');
+
+  // ------------------------------------------- 2.1: dual-outcome gates
+  {
+    // Band rounding units: official ielts.org examples + lattice edges.
+    assert.equal(computeSuggestedOverall(6,6.5,6,6.5),6.5,'avg 6.25 rounds up to 6.5');
+    assert.equal(computeSuggestedOverall(3.5,4,4,4),4,'avg 3.875 rounds up to 4.0');
+    assert.equal(computeSuggestedOverall(6.5,6,6,6),6,'avg 6.125 rounds down to 6.0');
+    assert.equal(computeSuggestedOverall(8,7.5,7,6.5),7.5,'avg 7.25 rounds up to 7.5');
+    assert.equal(computeSuggestedOverall(8.5,8,7.5,7),8,'avg 7.75 rounds up to 8.0');
+    assert.equal(computeSuggestedOverall(0,0,0,0),0,'edge: zero stays zero');
+    assert.equal(computeSuggestedOverall(9,9,9,9),9,'edge: nine stays nine');
+    // Static integrity: every crosswalk reference exists in the shipped curricula.
+    const topicIdSet=new Set(TOPICS.map((t:any)=>t.id));const actionIdSet=new Set(IELTS_ACTIONS.map((a:any)=>a.id));
+    for(const s of SHARED_SKILLS){assert.ok(s.satTopicIds.length>0&&s.ieltsActionIds.length>0,`${s.id} maps both sides`);for(const t of s.satTopicIds)assert.ok(topicIdSet.has(t),`${s.id} topic ${t} exists`);for(const a of s.ieltsActionIds)assert.ok(actionIdSet.has(a),`${s.id} action ${a} exists`);}
+    const pt=plannedTotals();assert.equal(pt.standardDayMinutes,475);assert.ok(pt.items>2000&&pt.minutes>7000,'planned volume is derived from the block tables');
+
+    // Overview on the post-reset database: null-safe, never fabricated.
+    const ov=(await req('/api/dual/overview')).data;
+    assert.equal(ov.targets.sat.total,1590);assert.equal(ov.targets.ielts.band,8.5);
+    assert.ok(ov.honestNote.includes('never promises'));
+    assert.equal(ov.evidence.sat.latest,null);assert.equal(ov.evidence.sat.gapToTarget,null);
+    assert.equal(ov.evidence.ielts.gapToTarget,null);assert.equal(ov.evidence.ielts.mocksRecorded,0);
+    assert.equal(ov.sharedCoverage.skills.none,8,'no evidence yet: all eight shared skills uncovered');
+
+    // Baseline CRUD + validation (user-entered only).
+    assert.equal((await req('/api/dual/baseline','PUT',{sat:{rw:790,math:800,total:1500},source:'mismatch'})).status,400,'sections must sum');
+    assert.equal((await req('/api/dual/baseline','PUT',{ielts:{listening:8.25},source:'x'})).status,400,'quarter bands rejected');
+    assert.equal((await req('/api/dual/baseline','PUT',{sat:{rw:150,math:720,total:870},source:'x'})).status,400,'SAT range enforced');
+    assert.equal((await req('/api/dual/baseline','PUT',{sat:{rw:700,math:720,total:1420}})).status,400,'source required');
+    const bl=await req('/api/dual/baseline','PUT',{sat:{rw:700,math:720,total:1420},ielts:{listening:8,reading:7.5,writing:7,speaking:7.5,overall:7.5},source:'Bluebook full-length, 2026-12-06'});
+    assert.equal(bl.status,200);assert.equal(bl.data.baseline.sat.total,1420);
+    assert.equal((await req('/api/dual/baseline','PUT',{})).status,200,'empty payload clears');
+    assert.equal((await req('/api/dual/baseline','PUT',{sat:{rw:700,math:720,total:1420},ielts:{listening:8,reading:7.5,writing:7,speaking:7.5,overall:7.5},source:'Bluebook full-length, 2026-12-06'})).status,200);
+
+    // Settings: IELTS target band + deadline validation.
+    assert.equal((await req('/api/settings','PATCH',{ieltsTargetBand:8.5})).status,200);
+    assert.equal((await req('/api/settings','PATCH',{ieltsTargetBand:9.5})).status,400);
+    assert.equal((await req('/api/settings','PATCH',{ieltsTargetBand:7.25})).status,400);
+    assert.equal((await req('/api/settings','PATCH',{ieltsDeadline:'2026-12-30'})).status,200);
+    assert.equal((await req('/api/settings','PATCH',{ieltsDeadline:'not-a-date'})).status,400);
+    assert.equal((await req('/api/settings','PATCH',{ieltsDeadline:''})).status,200,'empty clears the date');
+
+    // Shared-skill evidence reacts to real activity only.
+    const infQ=(await req('/api/questions?topic=inference-evidence')).data.questions[0];
+    await req('/api/practice/attempt','POST',{questionId:infQ.id,selectedAnswer:'99',mode:'learning',timeMs:4000,confidence:'sure'});
+    const sk=(await req('/api/dual/shared-skills')).data.skills;
+    assert.equal(sk.length,8);
+    const evSkill=sk.find((s:any)=>s.id==='evidence-inference');
+    assert.ok(evSkill.evidence.sat.attempts>=1,'attempt recorded on the mapped SAT topic');
+    assert.equal(evSkill.coverage,'sat-only','coverage flips with real evidence only');
+    assert.equal(sk.find((s:any)=>s.id==='main-idea-summary').coverage,'none','unrelated skills stay uncovered');
+
+    // Error-log v2: auto-capture, classify, exit rule, retention.
+    const tri=(await req('/api/errors/tribunal')).data;
+    assert.equal(tri.stats.total,1);assert.equal(tri.stats.unclassified,1);
+    assert.equal(tri.openAll[0].confidence,'sure','confidence captured for hypercorrection ordering');
+    const eid=tri.openAll[0].id;
+    assert.equal((await req(`/api/errors/${eid}/classify`,'POST',{category:'concept',missedClue:'evidence sentence',lesson:'When I see an inference question, I will locate the exact evidence first.'})).status,200);
+    assert.equal((await req(`/api/errors/${eid}/requiz`,'POST',{correct:false})).data.cleanStreak,0,'wrong re-quiz resets the streak');
+    assert.equal((await req(`/api/errors/${eid}/requiz`,'POST',{correct:true})).data.cleanStreak,1,'first clean re-quiz');
+    const exit=await req(`/api/errors/${eid}/requiz`,'POST',{correct:true});
+    assert.equal(exit.data.status,'cleared','exit rule: two consecutive clean re-quizzes');
+    const tri2=(await req('/api/errors/tribunal')).data;
+    assert.equal(tri2.stats.cleared,1);assert.equal(tri2.stats.open,0);assert.equal(tri2.stats.clearRate,100);
+    assert.equal((await req('/api/errors')).data.items[0].status,'cleared','cleared errors are retained as history');
+
+    // Volume ledger: user-logged external practice vs planned quotas.
+    assert.equal((await req('/api/dual/practice-log','POST',{logDate:'2026-12-09',source:'cb-question-bank',subject:'rw',items:42,correct:30,minutes:60})).status,201);
+    assert.equal((await req('/api/dual/practice-log','POST',{logDate:'2026-12-09',source:'cb-question-bank',subject:'math',items:999})).status,400);
+    const vol=(await req('/api/dual/volume')).data;
+    assert.equal(vol.planned.days,19);assert.ok(vol.planned.items>2000,'planned volume from block quotas');
+    assert.ok(vol.delivered.items>=43,'delivered counts logged sets plus in-app attempts');
+
+    // Day-block template served with the day detail.
+    const d3=(await req('/api/plan/day/3')).data;
+    assert.equal(d3.blocks.length,10);assert.ok(d3.blocks.some((b:any)=>b.code==='D'&&b.items===42),'hard-tier drill quota');
+    assert.equal(d3.blocks.reduce((n:number,b:any)=>n+b.minutes,0),475,'standard day = 475 scheduled minutes');
+    const d1=(await req('/api/plan/day/1')).data;
+    assert.ok(d1.blocks.some((b:any)=>b.kind==='mock'&&b.minutes===134),'day 1 is the baseline mock day');
+    assert.ok((await req('/api/plan/day/12')).data.blocks.some((b:any)=>b.kind==='ielts'&&b.minutes===150),'day 12 carries the IELTS full mock');
+    assert.ok((await req('/api/plan/day/8')).data.blocks.some((b:any)=>b.kind==='mock'&&b.minutes===134),'day 8 stays the protected checkpoint');
+
+    // Gates pending; contingency toggle records into the campaign.
+    const gates=(await req('/api/dual/gates')).data;
+    assert.equal(gates.gates.length,4);assert.ok(gates.gates.every((g:any)=>g.status==='pending'));
+    assert.equal(gates.gates.find((g:any)=>g.id==='sat-8').band.derivedFrom,'baseline','bands derive from the entered baseline');
+    assert.equal((await req('/api/dual/contingency','POST',{code:'C1'})).data.activeContingency,'C1');
+    assert.equal((await req('/api/dual/contingency','POST',{code:'C1'})).data.activeContingency,null,'toggling the active code clears it');
+
+    // Mock slots 3 and 4 + verdict from recorded data only.
+    assert.equal((await req('/api/mock','POST',{id:3,rwScore:700,mathScore:720})).data.mock.total_score,1420);
+    assert.equal((await req('/api/mock','POST',{id:4,rwScore:760,mathScore:780})).data.mock.total_score,1540);
+    const ieltsFull=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-18',type:'full-mock',scores:[{component:'listening',band:8},{component:'academic-reading',band:8},{component:'writing',band:8.5},{component:'speaking',band:8.5},{component:'overall',band:8}]});
+    assert.equal(ieltsFull.status,201);
+    const verdict=(await req('/api/dual/verdict')).data;
+    assert.equal(verdict.satTrajectory.length,2);
+    assert.equal(verdict.satTrajectory[0].deltaFromBaseline,0,'baseline delta computed from the entered baseline');
+    assert.equal(verdict.errors.clearRate,100);
+    assert.equal(verdict.ieltsPicture.suggestedOverall,8.5,'official rounding: avg 8.25 suggests 8.5');
+    const ov2=(await req('/api/dual/overview')).data;
+    assert.equal(ov2.evidence.sat.latest.total,1540);assert.equal(ov2.evidence.sat.gapToTarget,50);
+    assert.equal(ov2.evidence.ielts.latest.overall,8);assert.equal(ov2.evidence.ielts.gapToTarget,0.5);
+
+    // Program-day date derivation follows the campaign start.
+    const shifted=await req('/api/settings','PATCH',{startDate:'2026-12-10'});
+    assert.equal(shifted.status,200);
+    const pd=(await req('/api/plan')).data;
+    assert.equal(pd.days[0].date,'2026-12-10');assert.equal(pd.days[18].date,'2026-12-28');
+    await req('/api/settings','PATCH',{startDate:'2026-12-07'});
+
+    // Backup v4 round-trip; v3 imports preserve the newer record classes.
+    const b4=(await req('/api/export')).data;
+    assert.equal(b4.schemaVersion,4);
+    assert.ok(b4.tables.outcome_baselines.length===1&&b4.tables.outcome_baselines[0].sat_total===1420);
+    assert.ok(b4.tables.error_entries.length>=1);assert.ok(b4.tables.practice_logs.length===1);
+    const logId=(await req('/api/dual/practice-log')).data.items[0].id;
+    assert.equal((await req(`/api/dual/practice-log/${logId}`,'DELETE')).status,200);
+    assert.equal((await req('/api/export')).data.tables.practice_logs.length,0);
+    assert.equal((await req('/api/import','POST',b4)).status,200,'v4 backup imports');
+    assert.equal((await req('/api/export')).data.tables.practice_logs.length,1,'v4 import restores the ledger');
+    const v3Shaped={schemaVersion:3,tables:Object.fromEntries(Object.entries(b4.tables).filter(([k])=>!['outcome_baselines','practice_logs','error_entries'].includes(k)))};
+    assert.equal((await req('/api/import','POST',v3Shaped)).status,200,'v3-shaped backup still imports');
+    assert.equal((await req('/api/dual/baseline')).data.baseline.sat.total,1420,'v3 import preserves the user baseline');
+    // Reset semantics: baselines survive; the error log and ledger are progress.
+    assert.equal((await req('/api/reset','POST',{confirm:'RESET STUDY PROGRESS'})).status,200);
+    assert.equal((await req('/api/dual/baseline')).data.baseline.sat.total,1420,'reset preserves the baseline (factual diagnostic)');
+    assert.equal((await req('/api/errors/tribunal')).data.stats.total,0,'reset clears the error log');
+    assert.equal((await req('/api/dual/volume')).data.delivered.sets,0,'reset clears the practice ledger');
+  }
 
   // ------------------------------------- zero-writes steady-state boot gate
   {
@@ -454,13 +590,16 @@ try {
     const migrated=(await (await fetch(`http://127.0.0.1:4193/api/health`)).json());
     assert.equal(migrated.ok,true);
     const after=(await (await fetch(`http://127.0.0.1:4193/api/data/inspect`)).json());
-    assert.equal(after.schemaVersion,4,'v4 migration is recorded');
+    assert.equal(after.schemaVersion,5,'v5 migration is recorded after the v4 fixture rollback');
     assert.equal(after.integrity,'ok');
     const countsAfter=after.counts;
     for (const [table,n] of Object.entries(countsBefore)) assert.equal(countsAfter[table],n,`v4 migration preserves every row of ${table}`);
     const bak=await (await import("node:fs/promises")).stat(`${v3DbPath}.pre-2.0.bak`).then(()=>true).catch(()=>false);
     assert.equal(bak,true,'a pre-upgrade backup exists (Review-Focus #1)');
+    const bak21=await (await import("node:fs/promises")).stat(`${v3DbPath}.pre-2.1.bak`).then(()=>true).catch(()=>false);
+    assert.equal(bak21,true,'the 2.1 upgrade wrote its own pre-upgrade backup');
     const check=new Database(v3DbPath,{readonly:true});
+    assert.equal((check.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=5").get() as any).n,1,'v5 migration recorded once');
     assert.equal((check.prepare("SELECT start_date FROM campaign WHERE id=1").get() as any).start_date,'2026-12-07','campaign row initialized');
     assert.equal((check.prepare("SELECT ease FROM vocabulary WHERE id=1").get() as any).ease,2.5,'SRS defaults applied');
     assert.equal((check.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=4").get() as any).n,1);
@@ -474,6 +613,7 @@ try {
     await stopIt(c2);
     const check2=new Database(v3DbPath,{readonly:true});
     assert.equal((check2.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=4").get() as any).n,1,'v4 migration is not duplicated on restart');
+    assert.equal((check2.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=5").get() as any).n,1,'v5 migration is not duplicated on restart');
     check2.close();
   }
 
@@ -557,7 +697,7 @@ try {
   assert.equal(restartedV2.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=4").get().n,1,'v4 migration remains idempotent on a v2 upgrade restart');
   restartedV2.close();
 
-  console.log('\nPASS: 2.0 gates (slim bootstrap <=25KB, zero-write steady-state boot, v3->v4 migration with pre-upgrade backup, server-authoritative exam timing, SRS v2, FTS search, mistake library, backup v3 with v1/v2 imports, legacy redirects) and the 1.2.2 behavioral contract (fixed 19-day calendar, protected checkpoints, IELTS CRUD + validation, separate score scales, restart persistence, deep routes, reset).');
+  console.log('\nPASS: 2.1 gates (dual-outcome overview, user baselines, shared-skill crosswalk, band rounding, day-block template, volume ledger, error tribunal with exit rule, gates/contingencies, verdict, backup v4, v5 migration) + 2.0 gates (slim bootstrap, zero-write boot, v3->v4->v5 migrations with pre-upgrade backups, server-authoritative exam timing, SRS v2, FTS, mistake library, v1/v2/v3 imports, legacy redirects) + the 1.2.2 behavioral contract and the 1.2.2 behavioral contract (fixed 19-day calendar, protected checkpoints, IELTS CRUD + validation, separate score scales, restart persistence, deep routes, reset).');
 } catch(error) {
   console.error('\nFAIL:',error);process.exitCode=1;
 } finally {
