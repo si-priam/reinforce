@@ -1,0 +1,82 @@
+/* Rainforce 2.0 design tokens — the only sanctioned color/spacing/type sources.
+   Two themes via [data-theme]; color-scheme declared for native controls. */
+
+:root {
+  color-scheme: light;
+  /* palette */
+  --canvas: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #eef1f6;
+  --ink: #1a2233;
+  --ink-2: #3b475e;
+  --muted: #63708a;
+  --line: #e2e6ee;
+  --accent: #3b6fd4;
+  --accent-soft: #e8effb;
+  --success: #2e7d5b;
+  --success-soft: #e4f2ec;
+  --warning: #a06a1b;
+  --warning-soft: #faf0df;
+  --danger: #b34a4a;
+  --danger-soft: #faebeb;
+  --info: #3565c0;
+  --info-soft: #e8effb;
+  --on-accent: #ffffff;
+  --chart-1: var(--accent);
+  --chart-2: var(--success);
+  --chart-3: var(--warning);
+  --chart-4: #7c5cd6;
+  --chart-5: #c0558a;
+  --chart-6: #3c8bb0;
+  /* type */
+  --font: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-xs: 12px; --text-sm: 13px; --text-body: 14px; --text-md: 16px;
+  --text-lg: 18px; --text-xl: 24px; --text-2xl: 28px;
+  --lh: 1.5;
+  /* geometry */
+  --r-sm: 4px; --r-md: 8px; --r-lg: 12px; --r-xl: 16px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-6: 24px; --sp-8: 32px; --sp-12: 48px; --sp-16: 64px;
+  --shadow-1: 0 1px 2px rgba(26, 34, 51, 0.06), 0 1px 3px rgba(26, 34, 51, 0.04);
+  --shadow-2: 0 8px 24px rgba(26, 34, 51, 0.14), 0 2px 6px rgba(26, 34, 51, 0.08);
+  --focus-ring: 0 0 0 2px var(--accent);
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --measure: 72ch;
+  --t-fast: 120ms; --t-med: 180ms; --t-slow: 200ms;
+  --ease: ease-out;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #10141f;
+  --surface: #161b29;
+  --surface-2: #1c2233;
+  --surface-3: #232a3d;
+  --ink: #e8ebf4;
+  --ink-2: #c0c7d6;
+  --muted: #8d97ad;
+  --line: #2a3145;
+  --accent: #6d9aff;
+  --accent-soft: #1d2740;
+  --success: #45b088;
+  --success-soft: #173227;
+  --warning: #d19a4e;
+  --warning-soft: #2e2416;
+  --danger: #d47b7b;
+  --danger-soft: #331d1d;
+  --info: #7ea6e6;
+  --info-soft: #1d2740;
+  --on-accent: #0b1020;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* Density: compact trims the spacing scale ~25% */
+[data-density="compact"] { --sp-2: 6px; --sp-3: 9px; --sp-4: 12px; --sp-6: 18px; --sp-8: 24px; }
+[data-text="large"] { --text-body: 16px; --text-sm: 14px; --text-xs: 13px; --text-md: 17px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
