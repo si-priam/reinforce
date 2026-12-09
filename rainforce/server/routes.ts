@@ -12,6 +12,8 @@ import * as analytics from "./domain/analytics.ts";
 import * as ielts from "./domain/ielts.ts";
 import * as resources from "./domain/resources.ts";
 import * as backup from "./domain/backup.ts";
+import * as dual from "./domain/dual.ts";
+import * as errors from "./domain/errors.ts";
 import { applyLessonCompletion } from "./domain/learning.ts";
 import { ftsAvailable } from "./db/migrations.ts";
 
@@ -154,6 +156,62 @@ export function buildRouter(db: any, dbPath: string) {
     return json({ ok: true });
   });
 
+  // ---- dual outcome (2.1) --------------------------------------------------
+  r.route("GET", "/api/dual/overview", () => json(dual.dualOverview(db)));
+  r.route("GET", "/api/dual/baseline", () => json({ baseline: dual.getBaseline(db) }));
+  r.route("PUT", "/api/dual/baseline", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = dual.putBaseline(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/dual/shared-skills", () => json({ skills: dual.sharedSkills(db) }));
+  r.route("GET", "/api/dual/practice-log", (ctx) => json(dual.practiceLogs(db, ctx.url)));
+  r.route("POST", "/api/dual/practice-log", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = dual.addPracticeLog(db, body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result, 201);
+  });
+  r.route("DELETE", "/api/dual/practice-log/:id", (ctx) => {
+    const id = Number(ctx.params.id);
+    if (!Number.isInteger(id) || id < 1) return err("Practice log id is invalid.");
+    const result = dual.deletePracticeLog(db, id);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/dual/volume", () => json(dual.volumeLedger(db)));
+  r.route("GET", "/api/dual/gates", () => json(dual.gates(db)));
+  r.route("POST", "/api/dual/contingency", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = dual.activateContingency(db, String(body?.code || ""));
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/dual/verdict", () => json(dual.verdict(db)));
+
+  // ---- error log v2 (2.1) --------------------------------------------------
+  r.route("GET", "/api/errors", (ctx) => json(errors.listErrors(db, ctx.url)));
+  r.route("POST", "/api/errors/:id/classify", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    const result = errors.classifyError(db, Number(ctx.params.id), body);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("GET", "/api/errors/tribunal", () => json(errors.tribunal(db)));
+  r.route("GET", "/api/errors/:id/card", (ctx) => {
+    const result = errors.requizCard(db, Number(ctx.params.id));
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+  r.route("POST", "/api/errors/:id/requiz", async (ctx) => {
+    const body = await parseBody(ctx.req);
+    if (typeof body?.correct !== "boolean") return err("Re-quiz verdict must be true (correct) or false (wrong).");
+    const result = errors.requizError(db, Number(ctx.params.id), body.correct);
+    if ((result as any).error) return err((result as any).error, (result as any).status);
+    return json(result);
+  });
+
   // ---- mocks + resources --------------------------------------------------
   r.route("POST", "/api/mock", async (ctx) => {
     const body = await parseBody(ctx.req);
@@ -166,8 +224,8 @@ export function buildRouter(db: any, dbPath: string) {
   // ---- settings + state ---------------------------------------------------
   r.route("PATCH", "/api/settings", async (ctx) => {
     const body = await parseBody(ctx.req);
-    const allowed:any={deadline:/^20\d\d-\d\d-\d\d$/,dailyTargetHours:(v:any)=>Number.isFinite(v)&&v>=1&&v<=16,targetTotal:(v:any)=>Number.isInteger(v)&&v>=400&&v<=1600,targetRW:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,targetMath:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,theme:["system","light","dark"],textSize:["comfortable","large"],density:["standard","compact"],startDate:/^\d{4}-\d{2}-\d{2}$/};
-    const current=get(db,"SELECT * FROM settings WHERE id=1"); const next:any={...current,deadline:current.deadline,dailyTargetHours:current.daily_target_hours,targetTotal:current.target_total,targetRW:current.target_rw,targetMath:current.target_math,theme:current.theme,textSize:current.text_size,density:current.density};
+    const allowed:any={deadline:/^20\d\d-\d\d-\d\d$/,dailyTargetHours:(v:any)=>Number.isFinite(v)&&v>=1&&v<=16,targetTotal:(v:any)=>Number.isInteger(v)&&v>=400&&v<=1600,targetRW:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,targetMath:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,theme:["system","light","dark"],textSize:["comfortable","large"],density:["standard","compact"],startDate:/^\d{4}-\d{2}-\d{2}$/,ieltsTargetBand:(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=9&&Number.isInteger(v*2),ieltsDeadline:(v:any)=>v===null||v===""||/^20\d\d-\d\d-\d\d$/.test(String(v))};
+    const current=get(db,"SELECT * FROM settings WHERE id=1"); const next:any={...current,deadline:current.deadline,dailyTargetHours:current.daily_target_hours,targetTotal:current.target_total,targetRW:current.target_rw,targetMath:current.target_math,theme:current.theme,textSize:current.text_size,density:current.density,ieltsTargetBand:current.ielts_target_band,ieltsDeadline:current.ielts_deadline};
     for (const [key,value] of Object.entries(body)) {
       if (!(key in allowed)) continue;
       const rule=allowed[key]; const valid=rule instanceof RegExp?rule.test(String(value)):Array.isArray(rule)?rule.includes(value):rule(value);
@@ -175,7 +233,8 @@ export function buildRouter(db: any, dbPath: string) {
       next[key]=value;
     }
     if (next.targetRW+next.targetMath!==next.targetTotal && ("targetRW" in body || "targetMath" in body || "targetTotal" in body)) return err("Section targets must add up to the total target.");
-    run(db,`UPDATE settings SET deadline=?,daily_target_hours=?,target_total=?,target_rw=?,target_math=?,theme=?,text_size=?,density=?,updated_at=? WHERE id=1`,next.deadline,next.dailyTargetHours,next.targetTotal,next.targetRW,next.targetMath,next.theme,next.textSize,next.density,now());
+    if (next.ieltsDeadline==="") next.ieltsDeadline=null;
+    run(db,`UPDATE settings SET deadline=?,daily_target_hours=?,target_total=?,target_rw=?,target_math=?,theme=?,text_size=?,density=?,ielts_target_band=?,ielts_deadline=?,updated_at=? WHERE id=1`,next.deadline,next.dailyTargetHours,next.targetTotal,next.targetRW,next.targetMath,next.theme,next.textSize,next.density,next.ieltsTargetBand,next.ieltsDeadline,now());
     if (typeof next.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(next.startDate)) {
       plan.setCampaignStart(db, next.startDate);
     }
