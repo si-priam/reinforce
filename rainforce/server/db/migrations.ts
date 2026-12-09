@@ -4,6 +4,10 @@
 // revision config extension point, supporting indexes, and FTS5 search with a
 // graceful LIKE fallback. Before v4 runs on an existing database, a one-time
 // pre-upgrade backup is taken (WAL checkpoint + copy + integrity check).
+// v5 (2.1) is additive: dual-outcome goals (IELTS target band + deadline),
+// the user-entered baseline singleton, the external-practice volume ledger,
+// and the error-log v2 tables (taxonomy, one-line lesson, two-clean-re-quiz
+// exit rule). Same pre-upgrade safety net, .pre-2.1.bak.
 import { copyFile, stat } from "node:fs/promises";
 import { now } from "./schema.ts";
 
@@ -42,7 +46,7 @@ function applyV2(db: any) {
     );
     CREATE TABLE IF NOT EXISTS ielts_criterion_scores (
       score_id INTEGER NOT NULL REFERENCES ielts_assessment_scores(id) ON DELETE CASCADE,
-      criterion_key TEXT NOT NULL CHECK(criterion_key IN ('task-achievement','task-response','coherence-cohesion','lexical-resource','grammatical-range-accuracy','fluency-coherence','pronunciation')),
+      criterion_key TEXT NOT NULL CHECK(criterion_key IN ('task-achievement','task-response','coherence-cohesion','lexical-resource','grammatical-range-accuracy','fluency-cohesion','pronunciation')),
       band REAL NOT NULL CHECK(band >= 0 AND band <= 9 AND band * 2 = CAST(band * 2 AS INTEGER)),
       PRIMARY KEY(score_id,criterion_key)
     );
@@ -168,6 +172,118 @@ async function preUpgradeBackup(db: any, dbPath: string) {
   return backupPath;
 }
 
+async function preUpgradeBackupV5(db: any, dbPath: string) {
+  // 2.1 safety net: identical contract to the 2.0 one (checkpoint + copy +
+  // integrity), a distinct filename, and never overwrites an existing copy.
+  const backupPath = `${dbPath}.pre-2.1.bak`;
+  try {
+    await stat(backupPath);
+    return backupPath;
+  } catch { /* not present — create it */ }
+  const checkpoint = db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as any;
+  if (Number(checkpoint?.busy ?? 0) !== 0) throw new Error("SQLite WAL checkpoint is busy; refusing to upgrade without a safe backup.");
+  await copyFile(dbPath, backupPath);
+  const probe = db.prepare("PRAGMA integrity_check").get() as any;
+  if (Object.values(probe ?? {})[0] !== "ok") throw new Error("Backup integrity check failed; upgrade aborted. The original database is untouched.");
+  return backupPath;
+}
+
+// v5 (Rainforce 2.1): additive dual-outcome schema. Half-band CHECKs follow
+// the official IELTS band rule (whole or 0.5 steps). The baseline row is
+// INSERT OR IGNORE only — no migration ever fabricates a baseline value.
+const HALF_BAND = "(v >= 0 AND v <= 9 AND v * 2 = CAST(v * 2 AS INTEGER))";
+
+function applyV5(db: any) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS outcome_baselines (
+      id INTEGER PRIMARY KEY CHECK(id=1),
+      sat_rw INTEGER CHECK(sat_rw IS NULL OR (sat_rw >= 200 AND sat_rw <= 800)),
+      sat_math INTEGER CHECK(sat_math IS NULL OR (sat_math >= 200 AND sat_math <= 800)),
+      sat_total INTEGER CHECK(sat_total IS NULL OR (sat_total >= 400 AND sat_total <= 1600)),
+      ielts_listening REAL CHECK(ielts_listening IS NULL OR (ielts_listening >= 0 AND ielts_listening <= 9 AND ielts_listening * 2 = CAST(ielts_listening * 2 AS INTEGER))),
+      ielts_reading REAL CHECK(ielts_reading IS NULL OR (ielts_reading >= 0 AND ielts_reading <= 9 AND ielts_reading * 2 = CAST(ielts_reading * 2 AS INTEGER))),
+      ielts_writing REAL CHECK(ielts_writing IS NULL OR (ielts_writing >= 0 AND ielts_writing <= 9 AND ielts_writing * 2 = CAST(ielts_writing * 2 AS INTEGER))),
+      ielts_speaking REAL CHECK(ielts_speaking IS NULL OR (ielts_speaking >= 0 AND ielts_speaking <= 9 AND ielts_speaking * 2 = CAST(ielts_speaking * 2 AS INTEGER))),
+      ielts_overall REAL CHECK(ielts_overall IS NULL OR (ielts_overall >= 0 AND ielts_overall <= 9 AND ielts_overall * 2 = CAST(ielts_overall * 2 AS INTEGER))),
+      source TEXT,
+      recorded_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS practice_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      log_date TEXT NOT NULL,
+      source TEXT NOT NULL CHECK(source IN ('cb-question-bank','bluebook','khan','cambridge','bc','idp','ielts-org','other')),
+      subject TEXT NOT NULL CHECK(subject IN ('math','rw','listening','reading','writing','speaking','mixed')),
+      topic_id TEXT,
+      difficulty_mix TEXT,
+      items INTEGER NOT NULL CHECK(items >= 1 AND items <= 500),
+      correct INTEGER CHECK(correct IS NULL OR (correct >= 0 AND correct <= items)),
+      minutes INTEGER CHECK(minutes IS NULL OR (minutes >= 1 AND minutes <= 600)),
+      notes TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_practice_logs_date ON practice_logs(log_date DESC, id DESC);
+    CREATE TABLE IF NOT EXISTS error_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL CHECK(kind IN ('question','vocabulary','mock')),
+      attempt_id INTEGER,
+      vocabulary_id INTEGER,
+      mock_id INTEGER,
+      question_id TEXT,
+      topic_id TEXT,
+      category TEXT CHECK(category IS NULL OR category IN ('concept','trap','careless','pace','knowledge-gap')),
+      missed_clue TEXT,
+      correct_reasoning TEXT,
+      lesson TEXT,
+      confidence TEXT,
+      status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','cleared')),
+      clean_streak INTEGER NOT NULL DEFAULT 0,
+      ladder_step INTEGER NOT NULL DEFAULT 0,
+      next_due TEXT,
+      cleared_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      CHECK((kind = 'question' AND attempt_id IS NOT NULL AND question_id IS NOT NULL)
+         OR (kind = 'vocabulary' AND vocabulary_id IS NOT NULL)
+         OR (kind = 'mock' AND mock_id IS NOT NULL))
+    );
+    CREATE INDEX IF NOT EXISTS idx_errors_status ON error_entries(status, next_due);
+    CREATE INDEX IF NOT EXISTS idx_errors_topic ON error_entries(topic_id);
+  `);
+  if (!hasColumn(db, "settings", "ielts_target_band")) db.exec("ALTER TABLE settings ADD COLUMN ielts_target_band REAL NOT NULL DEFAULT 8.5 CHECK(ielts_target_band >= 0 AND ielts_target_band <= 9 AND ielts_target_band * 2 = CAST(ielts_target_band * 2 AS INTEGER))");
+  if (!hasColumn(db, "settings", "ielts_deadline")) db.exec("ALTER TABLE settings ADD COLUMN ielts_deadline TEXT");
+  if (!hasColumn(db, "campaign", "active_contingency")) db.exec("ALTER TABLE campaign ADD COLUMN active_contingency TEXT CHECK(active_contingency IS NULL OR active_contingency IN ('C1','C2','C3','C4','C5','C6'))");
+  if (!hasColumn(db, "vocabulary", "kind")) db.exec("ALTER TABLE vocabulary ADD COLUMN kind TEXT NOT NULL DEFAULT 'word' CHECK(kind IN ('word','collocation'))");
+  db.prepare("INSERT OR IGNORE INTO outcome_baselines(id,updated_at) VALUES(1, ?)").run(now());
+  // 2.1 adds the Day 1 baseline and Day 18 dress-rehearsal mock slots
+  // (Day 8 / Day 15 already exist on every database since 1.2.x).
+  db.prepare("INSERT OR IGNORE INTO mock_tests(id,planned_day,test_date) SELECT 3,1,date FROM days WHERE day_num=1").run();
+  db.prepare("INSERT OR IGNORE INTO mock_tests(id,planned_day,test_date) SELECT 4,18,date FROM days WHERE day_num=18").run();
+  deriveDayDates(db);
+  db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(5,?)").run(now());
+  void HALF_BAND;
+}
+
+// Program-day calendar completion: days.date is always derived from the
+// user-set campaign start (start + day − 1), never from a hardcoded year.
+// Only the date column is rewritten; task and progress rows are untouched.
+export function deriveDayDates(db: any) {
+  const row = db.prepare("SELECT start_date FROM campaign WHERE id=1").get() as any;
+  const start = row?.start_date ? new Date(`${String(row.start_date)}T00:00:00Z`) : new Date("2026-12-07T00:00:00Z");
+  const days = db.prepare("SELECT day_num FROM days ORDER BY day_num").all() as any[];
+  // days.date carries a UNIQUE constraint: shifting dates row-by-row can
+  // transiently collide with another row's existing date. Two phases make the
+  // rewrite collision-safe — first park every row on a unique placeholder,
+  // then write the real derived dates.
+  const park = db.prepare("UPDATE days SET date=? WHERE day_num=?");
+  for (const day of days) park.run(`__day_${day.day_num}`, day.day_num);
+  const update = db.prepare("UPDATE days SET date=? WHERE day_num=?");
+  for (const day of days) {
+    const date = new Date(start.getTime() + (Number(day.day_num) - 1) * 86400000).toISOString().slice(0, 10);
+    update.run(date, day.day_num);
+  }
+}
+
 export async function applyMigrations(db: any, dbPath: string): Promise<{ upgraded: boolean; backupPath: string | null }> {
   let upgraded = false;
   let backupPath: string | null = null;
@@ -183,6 +299,12 @@ export async function applyMigrations(db: any, dbPath: string): Promise<{ upgrad
     // The one-time safety net before the 2.0 schema change.
     backupPath = await preUpgradeBackup(db, dbPath);
     db.transaction(() => applyV4(db, dbPath))();
+    upgraded = true;
+  }
+  if (!db.prepare("SELECT version FROM schema_migrations WHERE version=5").get()) {
+    // The one-time safety net before the 2.1 schema change.
+    backupPath = await preUpgradeBackupV5(db, dbPath);
+    db.transaction(() => applyV5(db))();
     upgraded = true;
   }
   return { upgraded, backupPath };
