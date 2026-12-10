@@ -30,7 +30,7 @@ The smoke suite checks:
 21. Settings accept the IELTS target band (0-9 half bands) and IELTS exam date with validation.
 22. Shared-skills crosswalk: eight skills, every mapped SAT topic and IELTS action exists; evidence reacts only to real attempts/mission completion; coverage both/sat-only/ielts-only/none.
 23. Official IELTS band rounding rule (average, .25 up to half, .75 up to whole) implemented display-only, unit-tested against official examples; band notes paraphrased with attribution.
-24. Day-block template served per day (standard 475 minutes; special days 1/8/12/15/18/19), planned volume derived in code.
+24. Day-block template served per day (standard day 240 minutes; all six special days at or below 240 minutes), planned volume derived in code.
 25. Volume ledger: user-logged external practice sets (source/subject/items/correct/minutes) with validation; planned vs delivered per program day; nothing fabricated.
 26. Error log v2: wrong attempts auto-captured (confidence retained); five-category taxonomy; one-line lesson; exit rule = two consecutive clean re-quizzes on the ladder; cleared entries retained as history; tribunal orders confident-wrong first.
 27. Checkpoint gates evaluated from real mock/band records (pending until data exists); contingencies C1-C6 activate/deactivate into the campaign row (content swaps only).
