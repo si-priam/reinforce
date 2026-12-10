@@ -300,8 +300,9 @@ export const gates = (db: any) => {
         requiresBaseline: baseline.sat.total == null,
       };
     }
-    // IELTS day-12 gate
-    const mock = ieltsMocks.filter((m) => m.date >= "0000").sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+    // IELTS day-12 gate: only the assessment recorded on program Day 12 counts.
+    const day12Date = new Date(new Date(`${campaignStart(db)}T00:00:00Z`).getTime() + 11 * 86400000).toISOString().slice(0, 10);
+    const mock = ieltsMocks.find((m) => m.date === day12Date) ?? null;
     const band = gate.defaultBand({ satTotal: baseline.sat.total, ieltsOverall: baseline.ielts.overall });
     return {
       day: gate.day, id: gate.id, label: gate.label, measure: gate.measure,
