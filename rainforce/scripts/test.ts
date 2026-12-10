@@ -317,6 +317,10 @@ try {
   assert.equal(startDate.status,200);assert.equal(startDate.data.campaignStart,'2026-12-07');
   const badStart=await req('/api/settings','PATCH',{startDate:'not-a-date'});
   assert.equal(badStart.status,400);
+  assert.equal((await req('/api/settings','PATCH',{startDate:'2026-02-30'})).status,400,'impossible campaign dates are rejected');
+  assert.equal((await req('/api/settings','PATCH',{deadline:'2026-02-29'})).status,400,'impossible SAT deadlines are rejected');
+  assert.equal((await req('/api/settings','PATCH',{ieltsDeadline:'2026-13-01'})).status,400,'impossible IELTS deadlines are rejected');
+  assert.equal((await req('/api/settings','PATCH',{ieltsDeadline:'2028-02-29'})).status,200,'valid leap days are accepted');
 
   // ------------------------------------------------------------- IELTS CRUD
   const listening=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-09',type:'listening',title:'Cambridge Listening practice',provider:'Cambridge IELTS',resourceUrl:'https://www.cambridgeenglish.org/exams-and-tests/ielts/preparation/',bookEdition:'Cambridge IELTS 18',testNumber:'2',sectionPart:'Listening Section 3',sourceRef:'Practice reference',completionState:'completed',durationMin:30,scores:[{component:'listening',band:7.5,rawCorrect:35,rawTotal:40}]});
@@ -430,7 +434,7 @@ try {
     // Static integrity: every crosswalk reference exists in the shipped curricula.
     const topicIdSet=new Set(TOPICS.map((t:any)=>t.id));const actionIdSet=new Set(IELTS_ACTIONS.map((a:any)=>a.id));
     for(const s of SHARED_SKILLS){assert.ok(s.satTopicIds.length>0&&s.ieltsActionIds.length>0,`${s.id} maps both sides`);for(const t of s.satTopicIds)assert.ok(topicIdSet.has(t),`${s.id} topic ${t} exists`);for(const a of s.ieltsActionIds)assert.ok(actionIdSet.has(a),`${s.id} action ${a} exists`);}
-    const pt=plannedTotals();assert.equal(pt.standardDayMinutes,475);assert.ok(pt.items>2000&&pt.minutes>7000,'planned volume is derived from the block tables');
+    const pt=plannedTotals();assert.equal(pt.standardDayMinutes,240);assert.ok(pt.items>2000&&pt.minutes>4000,'planned volume is derived from the four-hour block tables');
 
     // Overview on the post-reset database: null-safe, never fabricated.
     const ov=(await req('/api/dual/overview')).data;
@@ -492,7 +496,11 @@ try {
     // Day-block template served with the day detail.
     const d3=(await req('/api/plan/day/3')).data;
     assert.equal(d3.blocks.length,10);assert.ok(d3.blocks.some((b:any)=>b.code==='D'&&b.items===42),'hard-tier drill quota');
-    assert.equal(d3.blocks.reduce((n:number,b:any)=>n+b.minutes,0),475,'standard day = 475 scheduled minutes');
+    assert.equal(d3.blocks.reduce((n:number,b:any)=>n+b.minutes,0),240,'standard day = 240 scheduled minutes');
+     for(const day of [1,8,12,15,18,19]){
+       const detail=(await req(`/api/plan/day/${day}`)).data;
+       assert.ok(detail.blocks.reduce((n:number,b:any)=>n+b.minutes,0)<=240,`special day ${day} stays within four hours`);
+     }
     const d1=(await req('/api/plan/day/1')).data;
     assert.ok(d1.blocks.some((b:any)=>b.kind==='mock'&&b.minutes===134),'day 1 is the baseline mock day');
     assert.ok((await req('/api/plan/day/12')).data.blocks.some((b:any)=>b.kind==='ielts'&&b.minutes===150),'day 12 carries the IELTS full mock');
@@ -508,8 +516,15 @@ try {
     // Mock slots 3 and 4 + verdict from recorded data only.
     assert.equal((await req('/api/mock','POST',{id:3,rwScore:700,mathScore:720})).data.mock.total_score,1420);
     assert.equal((await req('/api/mock','POST',{id:4,rwScore:760,mathScore:780})).data.mock.total_score,1540);
+    const offDayMock=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-19',type:'full-mock',scores:[{component:'listening',band:9},{component:'academic-reading',band:9},{component:'writing',band:9},{component:'speaking',band:9},{component:'overall',band:9}]});
+    assert.equal(offDayMock.status,201);
+    assert.equal((await req('/api/dual/gates')).data.gates.find((g:any)=>g.id==='ielts-12').status,'pending','a later mock cannot satisfy the Day 12 gate');
     const ieltsFull=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-18',type:'full-mock',scores:[{component:'listening',band:8},{component:'academic-reading',band:8},{component:'writing',band:8.5},{component:'speaking',band:8.5},{component:'overall',band:8}]});
     assert.equal(ieltsFull.status,201);
+    const day12Gate=(await req('/api/dual/gates')).data.gates.find((g:any)=>g.id==='ielts-12');
+    assert.equal(day12Gate.mock.date,'2026-12-18','IELTS gate uses the exact program Day 12 date');
+    assert.equal(day12Gate.status,'below','Day 12 result is evaluated against its own component bands');
+    assert.equal((await req(`/api/ielts/assessments/${offDayMock.data.assessment.id}`,'DELETE')).status,200);
     const verdict=(await req('/api/dual/verdict')).data;
     assert.equal(verdict.satTrajectory.length,2);
     assert.equal(verdict.satTrajectory[0].deltaFromBaseline,0,'baseline delta computed from the entered baseline');
