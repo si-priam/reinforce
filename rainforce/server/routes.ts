@@ -17,6 +17,14 @@ import * as errors from "./domain/errors.ts";
 import { applyLessonCompletion } from "./domain/learning.ts";
 import { ftsAvailable } from "./db/migrations.ts";
 
+const isCalendarDate = (value: any) => {
+  if (typeof value !== "string" || value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
+  const digits = value.slice(0, 4) + value.slice(5, 7) + value.slice(8, 10);
+  if ([...digits].some((ch) => ch < "0" || ch > "9")) return false;
+  const timestamp = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+};
+
 export function buildRouter(db: any, dbPath: string) {
   const r = new Router();
 
@@ -224,7 +232,7 @@ export function buildRouter(db: any, dbPath: string) {
   // ---- settings + state ---------------------------------------------------
   r.route("PATCH", "/api/settings", async (ctx) => {
     const body = await parseBody(ctx.req);
-    const allowed:any={deadline:/^20\d\d-\d\d-\d\d$/,dailyTargetHours:(v:any)=>Number.isFinite(v)&&v>=1&&v<=16,targetTotal:(v:any)=>Number.isInteger(v)&&v>=400&&v<=1600,targetRW:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,targetMath:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,theme:["system","light","dark"],textSize:["comfortable","large"],density:["standard","compact"],startDate:/^\d{4}-\d{2}-\d{2}$/,ieltsTargetBand:(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=9&&Number.isInteger(v*2),ieltsDeadline:(v:any)=>v===null||v===""||/^20\d\d-\d\d-\d\d$/.test(String(v))};
+    const allowed:any={deadline:(v:any)=>String(v).startsWith("20")&&isCalendarDate(v),dailyTargetHours:(v:any)=>Number.isFinite(v)&&v>=1&&v<=16,targetTotal:(v:any)=>Number.isInteger(v)&&v>=400&&v<=1600,targetRW:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,targetMath:(v:any)=>Number.isInteger(v)&&v>=200&&v<=800,theme:["system","light","dark"],textSize:["comfortable","large"],density:["standard","compact"],startDate:isCalendarDate,ieltsTargetBand:(v:any)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=9&&Number.isInteger(v*2),ieltsDeadline:(v:any)=>v===null||v===""||isCalendarDate(v)};
     const current=get(db,"SELECT * FROM settings WHERE id=1"); const next:any={...current,deadline:current.deadline,dailyTargetHours:current.daily_target_hours,targetTotal:current.target_total,targetRW:current.target_rw,targetMath:current.target_math,theme:current.theme,textSize:current.text_size,density:current.density,ieltsTargetBand:current.ielts_target_band,ieltsDeadline:current.ielts_deadline};
     for (const [key,value] of Object.entries(body)) {
       if (!(key in allowed)) continue;
