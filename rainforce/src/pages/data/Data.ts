@@ -180,7 +180,7 @@ export function SettingsPage() {
 }
 
 function StartDateControl() {
-  const value = signal(boot.value?.campaignStart || "2026-12-07");
+  const value = signal(boot.value?.campaignStart || "2026-12-12");
   const save = async () => {
     markSaving();
     const res = await fetch("/api/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ startDate: value.value }) });

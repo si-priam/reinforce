@@ -84,7 +84,7 @@ function applyV4(db: any, dbPath: string) {
     );
     CREATE TABLE IF NOT EXISTS campaign (
       id INTEGER PRIMARY KEY CHECK(id=1),
-      start_date TEXT NOT NULL DEFAULT '2026-12-07',
+      start_date TEXT NOT NULL DEFAULT '2026-12-12',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -117,7 +117,7 @@ function applyV4(db: any, dbPath: string) {
   if (!hasColumn(db, "vocabulary_reviews", "ease_after")) db.exec("ALTER TABLE vocabulary_reviews ADD COLUMN ease_after REAL");
   if (!hasColumn(db, "mastery", "lessons_read")) db.exec("ALTER TABLE mastery ADD COLUMN lessons_read TEXT");
   if (!hasColumn(db, "settings", "revision_config_json")) db.exec("ALTER TABLE settings ADD COLUMN revision_config_json TEXT NOT NULL DEFAULT '{}'");
-  db.prepare("INSERT OR IGNORE INTO campaign(id,start_date,created_at,updated_at) VALUES(1,'2026-12-07',?,?)").run(now(), now());
+  db.prepare("INSERT OR IGNORE INTO campaign(id,start_date,created_at,updated_at) VALUES(1,'2026-12-12',?,?)").run(now(), now());
   // Existing vocabulary rows adopt SRS v2 defaults; existing next_review dates
   // remain authoritative (documented migration rule).
   db.exec("UPDATE vocabulary SET ease=2.5, reps=0, lapse=0 WHERE ease IS NULL OR reps IS NULL OR lapse IS NULL");

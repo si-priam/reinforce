@@ -3,7 +3,7 @@
 // start-date constant becomes data (campaign.start_date).
 import { now } from "../http/respond.ts";
 
-const START_DATE_DEFAULT = "2026-12-07";
+const START_DATE_DEFAULT = "2026-12-12";
 
 export const currentDay = (db: any): number => {
   const row = db.prepare("SELECT start_date FROM campaign WHERE id=1").get() as any;

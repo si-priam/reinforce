@@ -1,6 +1,6 @@
 export const CAMPAIGN = {
-  startDate: "2026-12-07",
-  deadline: "2026-12-26",
+  startDate: "2026-12-12",
+  deadline: "2026-12-31",
   dailyTargetHours: 8,
   targetTotal: 1590,
   targetReadingWriting: 790,
@@ -39,7 +39,7 @@ export const RESOURCES = [
   {id:"cb-domains",name:"College Board: Content Domains",kind:"Official",access:"Free",supports:"Official domain and skill labels for both sections",url:"https://satsuite.collegeboard.org/practice/content-domains",recommended:"Use the exact domain and skill names when reviewing practice results."},
   {id:"cb-question-bank",name:"College Board: Student Question Bank",kind:"Official",access:"Free with College Board login",supports:"Authentic official questions filtered by section, domain, skill, and difficulty",url:"https://satsuite.collegeboard.org/practice/student-question-bank",recommended:"Best source for official skill-targeted questions. Access requires a College Board student account / sign-in."},
   {id:"cb-calculator",name:"College Board: Calculator Policy",kind:"Official",access:"Free",supports:"Approved calculators and embedded Bluebook Desmos",url:"https://satsuite.collegeboard.org/in-school-assessments/calculator-policy",recommended:"Learn the embedded scientific and graphing modes. CAS calculators are not permitted."},
-  {id:"cb-dates",name:"College Board: SAT Dates and Deadlines",kind:"Official",access:"Free",supports:"Public SAT weekend calendar",url:"https://satsuite.collegeboard.org/sat/dates-deadlines",recommended:"Public 2026–27 calendar lists December 5, 2026 and March 6, 2027; December 26 is retained here as the learner-reported appointment, not independently verified."},
+  {id:"cb-dates",name:"College Board: SAT Dates and Deadlines",kind:"Official",access:"Free",supports:"Public SAT weekend calendar",url:"https://satsuite.collegeboard.org/sat/dates-deadlines",recommended:"Public 2026–27 calendar lists December 5, 2026 and March 6, 2027; December 31 is retained here as the learner-reported appointment, not independently verified."},
   {id:"khan",name:"Khan Academy: Digital SAT",kind:"Official partner",access:"Free",supports:"Structured Math and Reading & Writing lessons and practice",url:"https://www.khanacademy.org/test-prep/digital-sat",recommended:"Use as the main structured external lesson library when a topic needs another explanation."},
   {id:"desmos",name:"Desmos Graphing Calculator",kind:"Tool",access:"Free",supports:"Functions, systems, quadratics, tables, regression, inequalities",url:"https://www.desmos.com/calculator?lang=en",recommended:"Use alongside the mini-course. Verify exact values algebraically when precision matters."},
   {id:"desmos-help",name:"Desmos: Getting Started",kind:"Tool documentation",access:"Free",supports:"Interface basics, graphing expressions, points of interest",url:"https://help.desmos.com/hc/en-us/articles/4406040715149-Getting-Started-Desmos-Graphing-Calculator",recommended:"A concise official walkthrough for first-time use."},

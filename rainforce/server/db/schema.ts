@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS app_state (
 `;
 
 export const now = () => new Date().toISOString();
-export const dayDate = (day:number) => new Date(Date.UTC(2026, 11, 6 + day)).toISOString().slice(0, 10);
+export const dayDate = (day:number) => new Date(Date.UTC(2026, 11, 11 + day)).toISOString().slice(0, 10);
 export const slug = (s:string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 // Per-user singleton defaults. INSERT OR IGNORE on existing rows performs no
