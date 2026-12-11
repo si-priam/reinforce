@@ -17,7 +17,7 @@ export function DataPage() {
     const res = await fetch("/api/export");
     const text = await res.text();
     download("rainforce-study-backup.json", text);
-    toast("Backup v3 downloaded");
+    toast("Backup v4 downloaded");
   };
   const pickFile = async (e: any) => {
     const file = e.target.files?.[0];
@@ -51,11 +51,11 @@ export function DataPage() {
     <div class="page-head"><div><span class="kicker">Data</span><h1 style=${"font-size:24px"}>Import, export, inspect</h1>
       <p class="muted small" style=${"max-width:640px"}>The only place study data is moved or erased. Imports replace progress with the backup's snapshot; the reset is the single destructive action and stays behind a typed confirmation.</p></div></div>
     <div class="grid-3">
-      <${Card}><span class="kicker">Backup</span><h3>Export (format v3)</h3>
+      <${Card}><span class="kicker">Backup</span><h3>Export (format v4)</h3>
         <p class="small muted">Full superset: SAT + IELTS records, sessions, SRS state, campaign.</p>
         <${Button} variant="primary" icon="download" onClick=${doExport}>Download backup<//>
       <//>
-      <${Card}><span class="kicker">Restore</span><h3>Import (v1/v2/v3)</h3>
+      <${Card}><span class="kicker">Restore</span><h3>Import (v1/v2/v3/v4)</h3>
         <p class="small muted">A preview summary appears before anything changes.</p>
         <label class="btn btn-subtle" style=${"cursor:pointer"}>${Icon({ name: "upload", size: 16 })} Choose backup file<input type="file" accept=".json,application/json" style=${"display:none"} onChange=${pickFile} /></label>
       <//>
@@ -172,7 +172,7 @@ export function SettingsPage() {
     <${Card}><span class="kicker">About</span><h3>Rainforce ${(b?.app?.version as string) || "2.0.0"}</h3>
       <div class="stack xs muted" style=${"gap:4px;margin-top:8px"}>
         <div>Local-first: binds 127.0.0.1 only; no cloud, no telemetry.</div>
-        <div>Database: ${b ? (b.settings ? "rainforce.sqlite (schema v4)" : "") : ""}</div>
+        <div>Database: ${b ? (b.settings ? "rainforce.sqlite (schema v5)" : "") : ""}</div>
         <div>Honest boundaries: original SAT-style items (not College Board); IELTS bands are manually assessed.</div>
       </div>
     <//>

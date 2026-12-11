@@ -168,6 +168,83 @@ async function preUpgradeBackup(db: any, dbPath: string) {
   return backupPath;
 }
 
+function ensureColumn(db:any, table:string, column:string, ddl:string) {
+  if (!hasColumn(db, table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
+function applyV5(db: any) {
+  // Version 5 (Rainforce 2.1): additive only. Adds scheduler/gate/error-loop
+  // primitives, baseline/capacity fields, and byproduct/tribunal records.
+  ensureColumn(db, "campaign", "baseline_total", "baseline_total INTEGER");
+  ensureColumn(db, "campaign", "baseline_rw", "baseline_rw INTEGER");
+  ensureColumn(db, "campaign", "baseline_math", "baseline_math INTEGER");
+  ensureColumn(db, "campaign", "baseline_source", "baseline_source TEXT");
+  ensureColumn(db, "campaign", "baseline_at", "baseline_at TEXT");
+  ensureColumn(db, "campaign", "capacity_scenario", "capacity_scenario TEXT NOT NULL DEFAULT 'A8'");
+  ensureColumn(db, "campaign", "daily_minutes_target", "daily_minutes_target INTEGER NOT NULL DEFAULT 480");
+  ensureColumn(db, "campaign", "deadline_verified", "deadline_verified INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "tasks", "block_kind", "block_kind TEXT");
+  ensureColumn(db, "tasks", "planned_min", "planned_min INTEGER");
+  ensureColumn(db, "tasks", "planned_items", "planned_items INTEGER");
+  ensureColumn(db, "tasks", "quota_json", "quota_json TEXT NOT NULL DEFAULT '{}'");
+  ensureColumn(db, "tasks", "success_criteria", "success_criteria TEXT");
+  ensureColumn(db, "tasks", "why", "why TEXT");
+  ensureColumn(db, "vocabulary", "kind", "kind TEXT NOT NULL DEFAULT 'word'");
+  ensureColumn(db, "vocabulary", "tags_json", "tags_json TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn(db, "vocabulary", "source_pack", "source_pack TEXT");
+  ensureColumn(db, "questions", "source", "source TEXT NOT NULL DEFAULT 'original'");
+  ensureColumn(db, "questions", "skill_node_id", "skill_node_id TEXT");
+  ensureColumn(db, "mock_tests", "kind", "kind TEXT NOT NULL DEFAULT 'checkpoint'");
+  ensureColumn(db, "mock_tests", "source", "source TEXT NOT NULL DEFAULT 'bluebook'");
+  ensureColumn(db, "mock_tests", "rw_score_recorded", "rw_score_recorded INTEGER");
+  ensureColumn(db, "mock_tests", "math_score_recorded", "math_score_recorded INTEGER");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS skill_state (
+      skill_node_id TEXT PRIMARY KEY, mastery_state TEXT NOT NULL DEFAULT 'new',
+      reps INTEGER NOT NULL DEFAULT 0, accuracy_rolling REAL, hard_accuracy REAL,
+      last_seen TEXT, next_due TEXT, error_pressure REAL NOT NULL DEFAULT 0, evidence_count INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS error_events (
+      id TEXT PRIMARY KEY, created_at TEXT NOT NULL, day INTEGER, block_id TEXT,
+      skill_node_id TEXT, content_ref TEXT, source TEXT, error_type TEXT NOT NULL,
+      cause TEXT, correction_rule TEXT, chosen TEXT, correct TEXT, confidence TEXT,
+      severity INTEGER DEFAULT 1, status TEXT NOT NULL DEFAULT 'open'
+    );
+    CREATE TABLE IF NOT EXISTS tribunal_items (
+      id TEXT PRIMARY KEY, error_event_id TEXT NOT NULL, skill_node_id TEXT,
+      rung INTEGER NOT NULL DEFAULT 1, clean_streak INTEGER NOT NULL DEFAULT 0,
+      next_requiz_at TEXT, last_result TEXT, status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS gate_runs (
+      id TEXT PRIMARY KEY, day INTEGER NOT NULL, gate_kind TEXT NOT NULL,
+      source TEXT, total_score INTEGER, rw_score INTEGER, math_score INTEGER,
+      passed INTEGER, band TEXT, contingency TEXT, notes TEXT, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS block_runs (
+      id TEXT PRIMARY KEY, day INTEGER NOT NULL, block_kind TEXT NOT NULL, planned_min INTEGER,
+      actual_min INTEGER, planned_items INTEGER, actual_items INTEGER, status TEXT NOT NULL,
+      why TEXT, success_json TEXT NOT NULL DEFAULT '{}', started_at TEXT, ended_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS daily_logs (
+      day INTEGER PRIMARY KEY, capacity_scenario TEXT, minutes_planned INTEGER, minutes_actual INTEGER,
+      hard_items INTEGER, grammar_items INTEGER, vocab_new INTEGER, vocab_reviews_done INTEGER,
+      ielts_minutes INTEGER, sleep_hours REAL, energy INTEGER, notes TEXT, updated_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS external_practice_logs (
+      id TEXT PRIMARY KEY, day INTEGER, source TEXT NOT NULL, kind TEXT NOT NULL,
+      domain TEXT, skill TEXT, difficulty TEXT, item_count INTEGER, correct_count INTEGER,
+      minutes INTEGER, notes TEXT, created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_error_events_status ON error_events(status, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_tribunal_status ON tribunal_items(status, next_requiz_at);
+    CREATE INDEX IF NOT EXISTS idx_gate_runs_day ON gate_runs(day, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_block_runs_day ON block_runs(day, started_at DESC);
+  `);
+  db.prepare("INSERT INTO schema_migrations(version,applied_at) VALUES(5,?)").run(now());
+}
+
 export async function applyMigrations(db: any, dbPath: string): Promise<{ upgraded: boolean; backupPath: string | null }> {
   let upgraded = false;
   let backupPath: string | null = null;
@@ -183,6 +260,10 @@ export async function applyMigrations(db: any, dbPath: string): Promise<{ upgrad
     // The one-time safety net before the 2.0 schema change.
     backupPath = await preUpgradeBackup(db, dbPath);
     db.transaction(() => applyV4(db, dbPath))();
+    upgraded = true;
+  }
+  if (!db.prepare("SELECT version FROM schema_migrations WHERE version=5").get()) {
+    db.transaction(() => applyV5(db))();
     upgraded = true;
   }
   return { upgraded, backupPath };

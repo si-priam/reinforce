@@ -9,6 +9,7 @@ export function OverviewPage() {
   const trend = dataSignal("/api/analytics/trend");
   const b = boot.value;
   if (!b) return Skeleton({ lines: 5 });
+  const na = b.nextAction;
   const today = b.today || { day_num: 1, tasks: [] };
   const nextTask = (today.tasks || []).find((t: any) => !t.completed);
   const c = b.counters;
@@ -24,10 +25,11 @@ export function OverviewPage() {
         <h1 style=${"font-size:24px"}>${today.focus || "Your study day"}</h1>
       </div>
       <div class="actions">
-        <${Button} variant="primary" icon="play" onClick=${() => nextTask ? openTask(nextTask) : navigate("/plan")}>${nextTask ? "Continue: next task" : "Open the plan"}<//>
+        <${Button} variant="primary" icon="play" onClick=${() => na?.route ? navigate(na.route) : (nextTask ? openTask(nextTask) : navigate("/plan"))}>${na?.title ? `Next: ${na.title}` : (nextTask ? "Continue: next task" : "Open the plan")}<//>
         <${Button} icon="clock" onClick=${() => navigate("/practice/exam")}>Exam center<//>
       </div>
     </div>
+    ${na ? html`<${Card}><div class="spread"><div><span class="kicker">Next action</span><h3>${na.title}</h3><p class="small muted" style=${"margin:6px 0 0"}>${na.why || ''}</p></div>${Badge({ variant: na.blocked ? 'warning' : 'accent', children: na.kind || 'next' })}</div><div class="row" style=${"gap:10px;margin-top:10px;flex-wrap:wrap"}>${na.durationMin ? Badge({children: `${na.durationMin} min`}) : null}${na.quota?.items ? Badge({children: `${na.quota.items} items`}) : null}${na.successCriteria?.[0] ? html`<span class="xs muted">Done when: ${na.successCriteria[0]}</span>` : null}</div></${Card}>` : null}
 
     <div class="grid-2">
       <${Card} pad=${false}>

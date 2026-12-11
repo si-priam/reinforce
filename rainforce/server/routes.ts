@@ -27,11 +27,15 @@ export function buildRouter(db: any, dbPath: string) {
   r.route("GET", "/api/counters", () => json(plan.counters(db)));
 
   // ---- plan ----------------------------------------------------------------
-  r.route("GET", "/api/plan", () => json({ days: plan.planDays(db), todayDay: plan.currentDay(db), campaignStart: plan.campaignStart(db) }));
+  r.route("GET", "/api/plan", () => json({ days: plan.planDays(db), todayDay: plan.currentDay(db), campaignStart: plan.campaignStart(db), nextAction: plan.nextAction(db) }));
   r.route("GET", "/api/plan/day/:n", (ctx) => {
     const detail = plan.planDayDetail(db, Number(ctx.params.n));
     if (!detail) return err("Day not found.", 404);
-    return json(detail);
+    return json({ ...detail, nextAction: plan.nextAction(db, detail.day_num) });
+  });
+  r.route("GET", "/api/plan/next", (ctx) => {
+    const day = ctx.url.searchParams.get("day");
+    return json(plan.nextAction(db, day ? Number(day) : undefined));
   });
 
   // ---- SAT workspace -------------------------------------------------------
