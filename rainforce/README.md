@@ -1,6 +1,10 @@
 # Rainforce Unified Study System
 
-A private, local-first Rainforce SAT + IELTS Academic learning application. It keeps SAT and IELTS Academic in one application, with guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence. Version 2.0 is a multi-page, multi-workspace redesign: a 22-route information architecture with SAT and IELTS workspaces, server-side practice/exam sessions, adaptive vocabulary spacing, FTS search, decomposed analytics, and a data inspector — with every existing study record preserved.
+A private, local-first Rainforce SAT + IELTS Academic learning application. It keeps SAT and IELTS Academic in one application, with guided IELTS lessons, fixed missions, official/partner external practice links, resource references, and manual assessment tracking alongside the existing SAT curriculum, vocabulary, revision, analytics, and local persistence. Version 2.1.1 is a data-only calendar re-anchor on the 2.x multi-page, multi-workspace system (22-route IA with SAT and IELTS workspaces, server-side practice/exam sessions, adaptive vocabulary spacing, FTS search, decomposed analytics, and a data inspector) — with every existing study record preserved.
+
+## What is new in 2.1.1
+
+- Data-only calendar re-anchor: campaign start moved to 2026-12-12 (today), SAT appointment/deadline to 2026-12-31, IELTS appointment to 2027-01-04; day numbers, phases, checkpoints, and block structure unchanged.
 
 ## What is included (2.0 highlights first)
 
@@ -22,9 +26,9 @@ A private, local-first Rainforce SAT + IELTS Academic learning application. It k
 
 ## Important date note
 
-The learner reports **December 26, 2026** as the SAT appointment and **December 30, 2026** as the IELTS Academic appointment. These are learner-reported dates, not independently verified bookings. The SAT application keeps December 26 as an editable planning deadline. College Board's public 2026–27 SAT weekend calendar lists **December 5, 2026**, then **March 6, 2027**; it does not list December 26. The date in the app is not represented as independently verified. Confirm the special appointment with the responsible college authority.
+The learner reports **December 31, 2026** as the SAT appointment and **January 4, 2027** as the IELTS Academic appointment. These are learner-reported dates, not independently verified bookings. The SAT application keeps December 31 as an editable planning deadline. College Board's public 2026–27 SAT weekend calendar lists **December 5, 2026**, then **March 6, 2027**; it does not list December 31. The date in the app is not represented as independently verified. Confirm the special appointment with the responsible college authority.
 
-The preparation dates are December 7–25 inclusive. Day 8 is December 14; Day 15 is December 21; Day 19 is December 25.
+The preparation dates are December 12–30 inclusive. Day 8 is December 19; Day 15 is December 26; Day 19 is December 30.
 
 ## Requirements
 

@@ -98,7 +98,7 @@ try {
 
   const plan=(await req('/api/plan')).data;
   assert.equal(plan.days.length,19);
-  assert.equal(plan.days[1].date,'2026-12-08');
+  assert.equal(plan.days[1].date,'2026-12-13');
   assert.equal(plan.days[7].mock_number,1);assert.equal(plan.days[14].mock_number,2);  // days[] is 0-indexed: day 8 and day 15
   const day1=(await req('/api/plan/day/1')).data;
   const day2=(await req('/api/plan/day/2')).data;
@@ -306,35 +306,35 @@ try {
   assert.equal(setting.status,200);assert.equal(setting.data.settings.daily_target_hours,7.5);
   const mock=await req('/api/mock','POST',{id:1,rwScore:790,mathScore:800,notes:'Test fixture only'});
   assert.equal(mock.status,200);assert.equal(mock.data.mock.total_score,1590);
-  const startDate=await req('/api/settings','PATCH',{startDate:'2026-12-07'});
-  assert.equal(startDate.status,200);assert.equal(startDate.data.campaignStart,'2026-12-07');
+  const startDate=await req('/api/settings','PATCH',{startDate:'2026-12-12'});
+  assert.equal(startDate.status,200);assert.equal(startDate.data.campaignStart,'2026-12-12');
   const badStart=await req('/api/settings','PATCH',{startDate:'not-a-date'});
   assert.equal(badStart.status,400);
 
   // ------------------------------------------------------------- IELTS CRUD
-  const listening=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-09',type:'listening',title:'Cambridge Listening practice',provider:'Cambridge IELTS',resourceUrl:'https://www.cambridgeenglish.org/exams-and-tests/ielts/preparation/',bookEdition:'Cambridge IELTS 18',testNumber:'2',sectionPart:'Listening Section 3',sourceRef:'Practice reference',completionState:'completed',durationMin:30,scores:[{component:'listening',band:7.5,rawCorrect:35,rawTotal:40}]});
+  const listening=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-14',type:'listening',title:'Cambridge Listening practice',provider:'Cambridge IELTS',resourceUrl:'https://www.cambridgeenglish.org/exams-and-tests/ielts/preparation/',bookEdition:'Cambridge IELTS 18',testNumber:'2',sectionPart:'Listening Section 3',sourceRef:'Practice reference',completionState:'completed',durationMin:30,scores:[{component:'listening',band:7.5,rawCorrect:35,rawTotal:40}]});
   assert.equal(listening.status,201);assert.equal(listening.data.assessment.scores[0].band,7.5);assert.equal(listening.data.assessment.scores[0].rawCorrect,35);assert.equal(listening.data.assessment.bookEdition,'Cambridge IELTS 18');assert.equal(listening.data.assessment.testNumber,'2');assert.equal(listening.data.assessment.sectionPart,'Listening Section 3');assert.equal(listening.data.assessment.completionState,'completed');assert.match(listening.data.assessment.resourceUrl,/cambridgeenglish/);
-  const planned=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-10',type:'academic-reading',title:'Planned Academic Reading',provider:'IDP IELTS Bangladesh',resourceUrl:'https://ielts.idp.com/bangladesh/prepare/ielts-academic-practice-test',completionState:'planned',scores:[]});
+  const planned=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-15',type:'academic-reading',title:'Planned Academic Reading',provider:'IDP IELTS Bangladesh',resourceUrl:'https://ielts.idp.com/bangladesh/prepare/ielts-academic-practice-test',completionState:'planned',scores:[]});
   assert.equal(planned.status,201);assert.equal(planned.data.assessment.completionState,'planned');assert.equal(planned.data.assessment.scores.length,0);
-  const plannedCompleted=await req(`/api/ielts/assessments/${planned.data.assessment.id}`,'PUT',{assessmentDate:'2026-12-10',type:'academic-reading',title:'Completed Academic Reading',provider:'IDP IELTS Bangladesh',resourceUrl:'https://ielts.idp.com/bangladesh/prepare/ielts-academic-practice-test',completionState:'completed',scores:[{component:'academic-reading',band:7,rawCorrect:33,rawTotal:40}]});
+  const plannedCompleted=await req(`/api/ielts/assessments/${planned.data.assessment.id}`,'PUT',{assessmentDate:'2026-12-15',type:'academic-reading',title:'Completed Academic Reading',provider:'IDP IELTS Bangladesh',resourceUrl:'https://ielts.idp.com/bangladesh/prepare/ielts-academic-practice-test',completionState:'completed',scores:[{component:'academic-reading',band:7,rawCorrect:33,rawTotal:40}]});
   assert.equal(plannedCompleted.status,200);assert.equal(plannedCompleted.data.assessment.completionState,'completed');assert.equal(plannedCompleted.data.assessment.scores[0].rawCorrect,33);
-  const invalidResource=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-10',type:'listening',resourceUrl:'javascript:alert(1)',completionState:'planned',scores:[]});assert.equal(invalidResource.status,400);
-  const writing1=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-10',type:'writing-task-1',title:'Task 1 chart report',provider:'Tutor',evaluator:'External tutor',scores:[{component:'writing-task-1',band:6.5,criteria:[{criterion:'task-achievement',band:7},{criterion:'coherence-cohesion',band:6.5},{criterion:'lexical-resource',band:6},{criterion:'grammatical-range-accuracy',band:6.5}]}]});
+  const invalidResource=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-15',type:'listening',resourceUrl:'javascript:alert(1)',completionState:'planned',scores:[]});assert.equal(invalidResource.status,400);
+  const writing1=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-15',type:'writing-task-1',title:'Task 1 chart report',provider:'Tutor',evaluator:'External tutor',scores:[{component:'writing-task-1',band:6.5,criteria:[{criterion:'task-achievement',band:7},{criterion:'coherence-cohesion',band:6.5},{criterion:'lexical-resource',band:6},{criterion:'grammatical-range-accuracy',band:6.5}]}]});
   assert.equal(writing1.status,201);assert.equal(writing1.data.assessment.scores[0].criteria.length,4);
-  const writing2=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-11',type:'writing-task-2',scores:[{component:'writing-task-2',band:7,criteria:[{criterion:'task-response',band:7},{criterion:'coherence-cohesion',band:7},{criterion:'lexical-resource',band:6.5},{criterion:'grammatical-range-accuracy',band:7}]}]});
+  const writing2=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-16',type:'writing-task-2',scores:[{component:'writing-task-2',band:7,criteria:[{criterion:'task-response',band:7},{criterion:'coherence-cohesion',band:7},{criterion:'lexical-resource',band:6.5},{criterion:'grammatical-range-accuracy',band:7}]}]});
   assert.equal(writing2.status,201);assert.ok(writing2.data.assessment.scores[0].criteria.some(c=>c.criterion==='task-response'));
-  const speaking=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-12',type:'speaking',scores:[{component:'speaking',band:7,criteria:[{criterion:'fluency-coherence',band:7},{criterion:'lexical-resource',band:7},{criterion:'grammatical-range-accuracy',band:6.5},{criterion:'pronunciation',band:7}]}]});
+  const speaking=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-17',type:'speaking',scores:[{component:'speaking',band:7,criteria:[{criterion:'fluency-coherence',band:7},{criterion:'lexical-resource',band:7},{criterion:'grammatical-range-accuracy',band:6.5},{criterion:'pronunciation',band:7}]}]});
   assert.equal(speaking.status,201);assert.equal(speaking.data.assessment.scores[0].criteria.length,4);
-  const fullMock=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-18',type:'full-mock',title:'Full Academic mock',provider:'British Council',sourceRef:'Academic sample mock',scores:[{component:'listening',band:7.5,rawCorrect:35,rawTotal:40},{component:'academic-reading',band:7,rawCorrect:32,rawTotal:40},{component:'writing',band:6.5},{component:'speaking',band:7},{component:'overall',band:7}]});
+  const fullMock=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'full-mock',title:'Full Academic mock',provider:'British Council',sourceRef:'Academic sample mock',scores:[{component:'listening',band:7.5,rawCorrect:35,rawTotal:40},{component:'academic-reading',band:7,rawCorrect:32,rawTotal:40},{component:'writing',band:6.5},{component:'speaking',band:7},{component:'overall',band:7}]});
   assert.equal(fullMock.status,201);assert.equal(fullMock.data.assessment.scores.length,5);assert.equal(fullMock.data.assessment.scores.find(s=>s.component==='overall').band,7);
-  const invalidBand=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-13',type:'speaking',scores:[{component:'speaking',band:7.2}]});assert.equal(invalidBand.status,400);
-  const invalidCriterion=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-13',type:'writing-task-1',scores:[{component:'writing-task-1',band:6,criteria:[{criterion:'task-response',band:6}]}]});assert.equal(invalidCriterion.status,400);
-  const invalidRaw=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-13',type:'listening',scores:[{component:'listening',band:6,rawCorrect:41,rawTotal:40}]});assert.equal(invalidRaw.status,400);
-  const missingMockBand=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-18',type:'full-mock',scores:[{component:'listening',band:7},{component:'academic-reading',band:7},{component:'writing',band:6.5},{component:'speaking',band:7}]});assert.equal(missingMockBand.status,400);
-  const essayPayload=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-13',type:'writing-task-2',essayBody:'This must not be persisted',scores:[{component:'writing-task-2',band:6}]});assert.equal(essayPayload.status,400);
-  const audioPayload=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-13',type:'speaking',audioData:'base64-audio',scores:[{component:'speaking',band:6}]});assert.equal(audioPayload.status,400);
+  const invalidBand=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'speaking',scores:[{component:'speaking',band:7.2}]});assert.equal(invalidBand.status,400);
+  const invalidCriterion=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'writing-task-1',scores:[{component:'writing-task-1',band:6,criteria:[{criterion:'task-response',band:6}]}]});assert.equal(invalidCriterion.status,400);
+  const invalidRaw=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'listening',scores:[{component:'listening',band:6,rawCorrect:41,rawTotal:40}]});assert.equal(invalidRaw.status,400);
+  const missingMockBand=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'full-mock',scores:[{component:'listening',band:7},{component:'academic-reading',band:7},{component:'writing',band:6.5},{component:'speaking',band:7}]});assert.equal(missingMockBand.status,400);
+  const essayPayload=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'writing-task-2',essayBody:'This must not be persisted',scores:[{component:'writing-task-2',band:6}]});assert.equal(essayPayload.status,400);
+  const audioPayload=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-23',type:'speaking',audioData:'base64-audio',scores:[{component:'speaking',band:6}]});assert.equal(audioPayload.status,400);
   const ieltsRecords=(await req('/api/ielts/assessments')).data.assessments;assert.equal(ieltsRecords.length,6);
-  const updatedSpeaking=await req(`/api/ielts/assessments/${speaking.data.assessment.id}`,'PUT',{assessmentDate:'2026-12-13',type:'speaking',title:'Updated speaking session',scores:[{component:'speaking',band:7.5}]});assert.equal(updatedSpeaking.status,200);assert.equal(updatedSpeaking.data.assessment.scores[0].band,7.5);
+  const updatedSpeaking=await req(`/api/ielts/assessments/${speaking.data.assessment.id}`,'PUT',{assessmentDate:'2026-12-23',type:'speaking',title:'Updated speaking session',scores:[{component:'speaking',band:7.5}]});assert.equal(updatedSpeaking.status,200);assert.equal(updatedSpeaking.data.assessment.scores[0].band,7.5);
   assert.equal((await req(`/api/ielts/assessments/${writing2.data.assessment.id}`,'DELETE')).status,200);
   const separated=(await req('/api/bootstrap')).data;assert.equal(separated.counters.mocks[0].total_score,1590);assert.equal((await req('/api/ielts/assessments')).data.assessments.length,5);
 
@@ -347,7 +347,7 @@ try {
   assert.ok(backup.tables.ielts_criterion_scores.length>=4,'v3 backup includes saved criterion scores');
   assert.ok(backup.tables.ielts_criterion_scores.some(score=>score.criterion_key==='task-achievement'),'v3 backup retains the saved Writing Task 1 criterion labels');
   assert.ok(backup.tables.practice_sessions.length>=2,'v3 backup carries practice sessions');
-  assert.ok(backup.tables.campaign.length===1&&backup.tables.campaign[0].start_date==='2026-12-07','v3 backup carries the campaign configuration');
+  assert.ok(backup.tables.campaign.length===1&&backup.tables.campaign[0].start_date==='2026-12-12','v3 backup carries the campaign configuration');
   assert.ok(backup.tables.vocabulary.some(v=>v.ease===2.5),'v3 backup carries SRS state');
   const legacyBackup={schemaVersion:1,tables:Object.fromEntries(Object.entries(backup.tables).filter(([name])=>!name.startsWith('ielts_')&&!['content_packs','campaign','practice_sessions','session_attempts'].includes(name)))};
   assert.equal((await req('/api/import','POST',{schemaVersion:2,tables:{...backup.tables,ielts_assessments:undefined}})).status,400,'incomplete version 2 backups are rejected');
@@ -368,7 +368,7 @@ try {
   assert.equal(afterRestart.settings.daily_target_hours,7.5,'settings survive server restart');
   const day1After=(await req('/api/plan/day/1')).data;
   assert.equal(day1After.tasks[0].completed,true,'task completion survives server restart');
-  const postBackupRecord=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-19',type:'listening',title:'Added after backup',scores:[{component:'listening',band:6,rawCorrect:25,rawTotal:40}]});
+  const postBackupRecord=await req('/api/ielts/assessments','POST',{assessmentDate:'2026-12-24',type:'listening',title:'Added after backup',scores:[{component:'listening',band:6,rawCorrect:25,rawTotal:40}]});
   assert.equal(postBackupRecord.status,201);
   assert.equal((await req('/api/ielts/assessments')).data.assessments.length,6);
   assert.equal((await req('/api/import','POST',legacyBackup)).status,200,'legacy v1 backup remains importable');
@@ -436,9 +436,9 @@ try {
   {
     const prep=new Database(v3DbPath);
     // Add study progress the migration must preserve.
-    prep.prepare("INSERT INTO attempts(question_id,topic_id,selected_answer,correct,mode,time_ms,confidence,created_at) VALUES('m-spr-linear-1','linear-functions','7',0,'learning',5000,'guess','2026-12-01T10:00:00.000Z')").run();
-    prep.prepare("UPDATE tasks SET completed=1,completed_at='2026-12-01T11:00:00.000Z' WHERE id='d02-lesson-1'").run();
-    prep.prepare("UPDATE vocabulary SET status='learned',next_review='2026-12-10T00:00:00.000Z',correct_streak=3 WHERE id=1").run();
+    prep.prepare("INSERT INTO attempts(question_id,topic_id,selected_answer,correct,mode,time_ms,confidence,created_at) VALUES('m-spr-linear-1','linear-functions','7',0,'learning',5000,'guess','2026-12-06T10:00:00.000Z')").run();
+    prep.prepare("UPDATE tasks SET completed=1,completed_at='2026-12-06T11:00:00.000Z' WHERE id='d02-lesson-1'").run();
+    prep.prepare("UPDATE vocabulary SET status='learned',next_review='2026-12-15T00:00:00.000Z',correct_streak=3 WHERE id=1").run();
     const countsBefore: Record<string, number> = {};
     for (const t of ["days","topics","tasks","questions","attempts","mastery","vocabulary","vocabulary_reviews","revision_queue","mock_tests","resources","desmos_lessons","app_state","settings","lessons"]) {
       countsBefore[t]=Number((prep.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as any).n);
@@ -461,7 +461,7 @@ try {
     const bak=await (await import("node:fs/promises")).stat(`${v3DbPath}.pre-2.0.bak`).then(()=>true).catch(()=>false);
     assert.equal(bak,true,'a pre-upgrade backup exists (Review-Focus #1)');
     const check=new Database(v3DbPath,{readonly:true});
-    assert.equal((check.prepare("SELECT start_date FROM campaign WHERE id=1").get() as any).start_date,'2026-12-07','campaign row initialized');
+    assert.equal((check.prepare("SELECT start_date FROM campaign WHERE id=1").get() as any).start_date,'2026-12-12','campaign row initialized');
     assert.equal((check.prepare("SELECT ease FROM vocabulary WHERE id=1").get() as any).ease,2.5,'SRS defaults applied');
     assert.equal((check.prepare("SELECT COUNT(*) AS n FROM schema_migrations WHERE version=4").get() as any).n,1);
     assert.equal((check.prepare("SELECT completed FROM tasks WHERE id='d02-lesson-1'").get() as any).completed,1,'user task completion preserved');
@@ -483,15 +483,15 @@ try {
   legacyDb.exec(`
     PRAGMA foreign_keys=ON;
     CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
-    INSERT INTO schema_migrations(version,applied_at) VALUES(1,'2026-12-06T00:00:00.000Z');
+    INSERT INTO schema_migrations(version,applied_at) VALUES(1,'2026-12-11T00:00:00.000Z');
     CREATE TABLE days(day_num INTEGER PRIMARY KEY,date TEXT NOT NULL UNIQUE,phase TEXT NOT NULL,focus TEXT NOT NULL,math_topic_id TEXT NOT NULL,reading_topic_id TEXT NOT NULL,mock_number INTEGER,desmos_index INTEGER);
-    INSERT INTO days(day_num,date,phase,focus,math_topic_id,reading_topic_id) VALUES(2,'2026-12-08','Foundation','Legacy test day','linear-functions','inference-evidence');
+    INSERT INTO days(day_num,date,phase,focus,math_topic_id,reading_topic_id) VALUES(2,'2026-12-13','Foundation','Legacy test day','linear-functions','inference-evidence');
     CREATE TABLE tasks(id TEXT PRIMARY KEY,day_num INTEGER NOT NULL REFERENCES days(day_num),sort_order INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,topic_id TEXT,href TEXT NOT NULL,estimate_min INTEGER NOT NULL DEFAULT 0,priority INTEGER NOT NULL DEFAULT 3,optional INTEGER NOT NULL DEFAULT 0,completed INTEGER NOT NULL DEFAULT 0,completed_at TEXT,UNIQUE(day_num,sort_order));
     INSERT INTO tasks(id,day_num,sort_order,kind,title,description,topic_id,href,estimate_min,priority,completed,completed_at) VALUES
-      ('d02-lesson-1',2,1,'lesson','Math · Linear Functions','Existing SAT mission','linear-functions','/math/algebra/linear-functions/foundation',90,1,1,'2026-12-08T08:00:00.000Z'),
-      ('d02-practice-extension-7',2,7,'practice-extension','Targeted drill · old','Completed legacy drill',NULL,'/practice',30,2,1,'2026-12-08T09:00:00.000Z');
+      ('d02-lesson-1',2,1,'lesson','Math · Linear Functions','Existing SAT mission','linear-functions','/math/algebra/linear-functions/foundation',90,1,1,'2026-12-13T08:00:00.000Z'),
+      ('d02-practice-extension-7',2,7,'practice-extension','Targeted drill · old','Completed legacy drill',NULL,'/practice',30,2,1,'2026-12-13T09:00:00.000Z');
     CREATE TABLE app_state(id INTEGER PRIMARY KEY CHECK(id=1),last_route TEXT NOT NULL DEFAULT '/',selected_day INTEGER NOT NULL DEFAULT 1,last_anchor TEXT,updated_at TEXT NOT NULL);
-    INSERT INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/math/algebra/linear-functions/foundation',1,'2026-12-07T00:00:00.000Z');
+    INSERT INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/math/algebra/linear-functions/foundation',1,'2026-12-12T00:00:00.000Z');
   `);
   legacyDb.close();
   legacyChild=startOn(legacyDbPath,legacyPort);
@@ -525,15 +525,15 @@ try {
   v2Db.exec(`
     PRAGMA foreign_keys=ON;
     CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL);
-    INSERT INTO schema_migrations(version,applied_at) VALUES(1,'2026-12-06T00:00:00.000Z'),(2,'2026-12-07T00:00:00.000Z');
+    INSERT INTO schema_migrations(version,applied_at) VALUES(1,'2026-12-11T00:00:00.000Z'),(2,'2026-12-12T00:00:00.000Z');
     CREATE TABLE days(day_num INTEGER PRIMARY KEY,date TEXT NOT NULL UNIQUE,phase TEXT NOT NULL,focus TEXT NOT NULL,math_topic_id TEXT NOT NULL,reading_topic_id TEXT NOT NULL,mock_number INTEGER,desmos_index INTEGER);
     CREATE TABLE tasks(id TEXT PRIMARY KEY,day_num INTEGER NOT NULL REFERENCES days(day_num),sort_order INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,topic_id TEXT,href TEXT NOT NULL,estimate_min INTEGER NOT NULL DEFAULT 0,priority INTEGER NOT NULL DEFAULT 3,optional INTEGER NOT NULL DEFAULT 0,completed INTEGER NOT NULL DEFAULT 0,completed_at TEXT,active INTEGER NOT NULL DEFAULT 1,UNIQUE(day_num,sort_order));
     CREATE TABLE app_state(id INTEGER PRIMARY KEY CHECK(id=1),last_route TEXT NOT NULL DEFAULT '/',selected_day INTEGER NOT NULL DEFAULT 2,last_anchor TEXT,updated_at TEXT NOT NULL);
-    INSERT INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/',2,'2026-12-08T00:00:00.000Z');
+    INSERT INTO app_state(id,last_route,selected_day,updated_at) VALUES(1,'/',2,'2026-12-13T00:00:00.000Z');
     CREATE TABLE ielts_assessments(id INTEGER PRIMARY KEY AUTOINCREMENT,assessment_date TEXT NOT NULL,assessment_type TEXT NOT NULL,title TEXT,provider TEXT,source_ref TEXT,evaluator TEXT,feedback TEXT,duration_min INTEGER,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE ielts_assessment_scores(id INTEGER PRIMARY KEY AUTOINCREMENT,assessment_id INTEGER NOT NULL REFERENCES ielts_assessments(id) ON DELETE CASCADE,component TEXT NOT NULL,band REAL,raw_correct INTEGER,raw_total INTEGER,duration_min INTEGER,feedback TEXT,UNIQUE(assessment_id,component));
     CREATE TABLE ielts_criterion_scores(score_id INTEGER NOT NULL REFERENCES ielts_assessment_scores(id) ON DELETE CASCADE,criterion_key TEXT NOT NULL,band REAL NOT NULL,PRIMARY KEY(score_id,criterion_key));
-    INSERT INTO ielts_assessments(id,assessment_date,assessment_type,title,provider,source_ref,created_at,updated_at) VALUES(41,'2026-12-08','academic-reading','Saved before v3','Cambridge IELTS','Book 18, Test 1, Reading','2026-12-08T08:00:00.000Z','2026-12-08T08:00:00.000Z');
+    INSERT INTO ielts_assessments(id,assessment_date,assessment_type,title,provider,source_ref,created_at,updated_at) VALUES(41,'2026-12-13','academic-reading','Saved before v3','Cambridge IELTS','Book 18, Test 1, Reading','2026-12-13T08:00:00.000Z','2026-12-13T08:00:00.000Z');
     INSERT INTO ielts_assessment_scores(id,assessment_id,component,band,raw_correct,raw_total) VALUES(61,41,'academic-reading',6.5,30,40);
   `);
   v2Db.close();
