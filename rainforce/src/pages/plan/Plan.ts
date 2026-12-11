@@ -15,6 +15,7 @@ export function PlanPage() {
   const plan = dataSignal("/api/plan");
   if (plan.value.loading) return Skeleton({ lines: 6 });
   const days = plan.value.data?.days || [];
+  const na = plan.value.data?.nextAction;
   const phases = ["Foundation", "Checkpoint 1", "Correction", "Checkpoint 2", "Consolidation", "Taper"];
   const phaseOf = (d: any) => d.day_num <= 7 ? "Foundation" : d.day_num === 8 ? "Checkpoint 1" : d.day_num <= 14 ? "Correction" : d.day_num === 15 ? "Checkpoint 2" : d.day_num <= 18 ? "Consolidation" : "Taper";
   const todayDay = plan.value.data?.todayDay;
@@ -24,6 +25,7 @@ export function PlanPage() {
       <p class="muted small" style=${"max-width:640px"}>A fixed arc: foundation, two official checkpoints, correction, consolidation, and a light final taper. Day details keep the tasks and IELTS missions in one place.</p></div>
       <${Button} icon="refresh" onClick=${() => plan.value.refetch()}>Refresh<//>
     </div>
+    ${na ? html`<${Card}><div class="spread"><div><span class="kicker">Next action</span><h3>${na.title}</h3><p class="small muted" style=${"margin:6px 0 0"}>${na.why || ''}</p></div><${Badge} variant=${na.blocked ? 'warning' : 'accent'}>${na.kind || 'next'}</${Badge}></div><div class="row" style=${"gap:10px;margin-top:10px;flex-wrap:wrap"}>${na.durationMin ? Badge({children: `${na.durationMin} min`}) : null}${na.quota?.items ? Badge({children: `${na.quota.items} items`}) : null}${na.route ? Button({size:'sm',variant:'primary',icon:'play',children:'Open',onClick:()=>navigate(na.route)}) : null}</div></${Card}>` : null}
     ${phases.map((phase) => {
       const rows = days.filter((d: any) => phaseOf(d) === phase);
       if (!rows.length) return null;

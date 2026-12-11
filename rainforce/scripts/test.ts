@@ -1,9 +1,9 @@
-// Rainforce 2.0 acceptance suite. Covers the 1.2.2 behavioral contract
+// Rainforce 2.1 acceptance suite. Covers the 1.2.2 behavioral contract
 // (fixed calendar, protected checkpoints, IELTS CRUD, migrations, backup
 // round-trip, restart persistence, reset) plus the 2.0 gates: slim bootstrap,
 // zero-write steady-state boot, server-side sessions with authoritative exam
 // timing, SRS v2, FTS search, mistake library, backup v3, legacy redirects,
-// and the v3->v4 migration fixture with pre-upgrade backup.
+// and the v3->v5 migration fixture with pre-upgrade backup.
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -340,7 +340,7 @@ try {
 
   // -------------------------------------------------------- backup v3 round-trip
   const backup=(await req('/api/export')).data;
-  assert.equal(backup.schemaVersion,3,'backup format is v3');
+  assert.equal(backup.schemaVersion,4,'backup format is v4 (v3-compatible superset)');
   assert.ok(backup.tables.attempts.length>=3);assert.ok(backup.tables.revision_queue.length>=1);
   assert.equal(backup.tables.ielts_assessments.length,5,'v3 backup includes every IELTS assessment');
   assert.ok(backup.tables.ielts_assessment_scores.length>=8,'v3 backup includes IELTS component scores');
@@ -387,13 +387,13 @@ try {
   const restoredSessions=(await req('/api/practice/sessions/1')).data;
   assert.ok(restoredSessions.session.finishedAt,'v3 import restores finished session state');
   const restoredBackup=(await req('/api/export')).data;
-  assert.equal(restoredBackup.schemaVersion,3);
+  assert.equal(restoredBackup.schemaVersion,4);
   assert.equal(restoredBackup.tables.revision_queue.length,backup.tables.revision_queue.length,'backup import restores the revision queue');
 
   // ---------------------------------------------------------- data inspection
   const inspect=(await req('/api/data/inspect')).data;
   assert.equal(inspect.integrity,'ok');
-  assert.equal(inspect.schemaVersion,4);
+  assert.equal(inspect.schemaVersion,5);
   assert.ok(inspect.packs['sat-core']===2&&inspect.packs['ielts-academic']===2);
   assert.ok(typeof inspect.dbSizeBytes==='number');
   assert.ok(inspect.ftsAvailable===true||inspect.ftsAvailable===false,'FTS availability is reported');
@@ -454,7 +454,7 @@ try {
     const migrated=(await (await fetch(`http://127.0.0.1:4193/api/health`)).json());
     assert.equal(migrated.ok,true);
     const after=(await (await fetch(`http://127.0.0.1:4193/api/data/inspect`)).json());
-    assert.equal(after.schemaVersion,4,'v4 migration is recorded');
+    assert.equal(after.schemaVersion,5,'v4->v5 migration is recorded');
     assert.equal(after.integrity,'ok');
     const countsAfter=after.counts;
     for (const [table,n] of Object.entries(countsBefore)) assert.equal(countsAfter[table],n,`v4 migration preserves every row of ${table}`);
