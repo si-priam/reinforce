@@ -694,7 +694,7 @@ var w,ia,Mt,me,Ct,st,oa,tt,ra,Pt,Tt,Rs,Ue=Symbol.for("pv"),nt={},it=[],Is=/^m(i|
     <${y}><span class="kicker">Appearance</span><h3>Theme</h3>
       <div class="row" style=${"margin-top:10px"}>${["system","light","dark"].map((n)=>m({variant:a?.settings?.theme===n?"primary":"ghost",children:n,onClick:()=>gt(n)}))}</div>
     <//>
-    <${y}><span class="kicker">About</span><h3>Rainforce ${a?.app?.version||"2.0.0"}</h3>
+    <${y}><span class="kicker">About</span><h3>Rainforce ${a?.app?.version||"2.1.0"}</h3>
       <div class="stack xs muted" style=${"gap:4px;margin-top:8px"}>
         <div>Local-first: binds 127.0.0.1 only; no cloud, no telemetry.</div>
         <div>Database: ${a?a.settings?"rainforce.sqlite (schema v5)":"":""}</div>

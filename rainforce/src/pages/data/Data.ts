@@ -169,7 +169,7 @@ export function SettingsPage() {
     <${Card}><span class="kicker">Appearance</span><h3>Theme</h3>
       <div class="row" style=${"margin-top:10px"}>${(["system", "light", "dark"] as const).map((mode) => Button({ variant: b?.settings?.theme === mode ? "primary" : "ghost", children: mode, onClick: () => setTheme(mode) }))}</div>
     <//>
-    <${Card}><span class="kicker">About</span><h3>Rainforce ${(b?.app?.version as string) || "2.0.0"}</h3>
+    <${Card}><span class="kicker">About</span><h3>Rainforce ${(b?.app?.version as string) || "2.1.0"}</h3>
       <div class="stack xs muted" style=${"gap:4px;margin-top:8px"}>
         <div>Local-first: binds 127.0.0.1 only; no cloud, no telemetry.</div>
         <div>Database: ${b ? (b.settings ? "rainforce.sqlite (schema v5)" : "") : ""}</div>

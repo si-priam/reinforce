@@ -8,13 +8,13 @@
 | P1 — Repository audit (read-only) | done | Subsystems audited with evidence paths (plan/learning/practice/sessions/revision/analytics/IELTS/resources/backup/routes/UI/schema/migrations/tests/security). D1-D10 seeded+confirmed. Skills audit drafted. findings.md seeded. Question bank counted (67; 6 SPR). Vocab raw lines 761 (reconcile in P3). |
 | P2 — Independent research | done | research.md created with 9 CB official URLs, 4 IELTS official URLs, 6 learning-science sources (LS4-LS6 used conservatively). Key facts: SAT 2 sections/2 modules each/adaptive, 98Q/134min (CB1); Bluebook has full-length practice but count not stated on page (Q5 open) (CB2); paper bundles 4,5,6,7,8,9,10,11 nonadaptive (CB4); QB filterable by domain/skill/difficulty (CB6); Dec 2026 SAT date is Dec 5 not Dec 26 (CB8). IELTS overall rounded to nearest whole/half band average of 4 skills (IE1/IE4). |
 | P3 — Reconcile and recompute | done | discrepancies.md resolved/proposed for D1-D10. volume_ledger.md recomputed by script (8221 min / 137.02 h; std 475 min matches; 8/6/5h scenarios; baseline gap/day table). decisions.md records D-001..D-004 and Appendix B Q1-Q8 as needs-decision with labeled defaults. |
-| P4 — Unified architecture design | in progress | Writing scheduler/skill-graph/error-loop/metrics-gates/IELTS-dose architecture doc. |
-| P5 — Campaign and curriculum design | not started |  |
-| P6 — Data, migration, and safety plan | not started |  |
-| P7 — UX for active focus | not started |  |
-| P8 — Implementation roadmap | not started |  |
-| P9 — Quality assurance | not started |  |
-| P10 — Final report | not started |  |
+| P4 — Unified architecture design | done | architecture.md defines scheduler contract, skill graph, error loop, metrics/gates, IELTS dose rules. |
+| P5 — Campaign and curriculum design | done | campaign_spec.md defines 19-day calendar, quotas (8/6/5h), gates, C1-C7, baseline rule, IELTS byproduct. |
+| P6 — Data, migration, and safety plan | done | data_model.md defines additive v5, backup v4 superset import v1-v4, reset/migration safety. |
+| P7 — UX for active focus | done | ui_spec.md defines Next Action card, block runner, gate UX, reuse of 22-route IA. |
+| P8 — Implementation roadmap | done | roadmap.md + test_plan.md define B1-B8 slices and verification. |
+| P9 — Quality assurance | done | quality_gates.md scored 28/30, no dimension <2. |
+| P10 — Final report | done | Stand-alone report written to /home/dhh/firstmate/data/rainforce-21-plan/report.md. |
 
 ## Captain steering (2026-12-11)
 - 001.msg acked/moved to handled. Captain order: finish P2-P10 at best speed keeping prompt exit gates honest (quality bar, not ceremony). After package complete and scored, continue into implementing upgrade per roadmap, deliver as pushed branch + open PR on origin (`fm/rainforce-21-plan`). Verification pipeline waived; before push run repo's own fast acceptance script (`rainforce/scripts/test.sh`) once quietly as part of building correctly, fix anything it catches, push, open PR, report full PR URL in a done line. Do not merge, do not release.
@@ -50,9 +50,10 @@
 
 ## Next action
 
-- P4: create `architecture.md` covering scheduler contract (inputs/state/outputs), unified skill graph, error loop, metrics/readiness/gates, IELTS-byproduct integration rules.
-- Then P5 `campaign_spec.md`, P6 `data_model.md`, P7 `ui_spec.md`, P8 `roadmap.md`+`test_plan.md`, P9 `quality_gates.md`, P10 final report + captain-hold lifecycle.
+- Planning package complete. Captain 001.msg authorized implementation: implemented v5 additive migration/backup-v4/next-action endpoint/UI surfacing, ran `rainforce/scripts/test.sh` (PASS), then push branch and open PR.
+
 
 ## Resume log
 
-- 2026-12-11: Engagement started. Read master prompt (669 lines) and approved plan. Confirmed PDF text extraction exists at /tmp/opencode/rainforce/limit-push.txt. Created .planning/rainforce-2.1/STATE.md. Verified worktree is detached HEAD at bb28034 (origin si-priam/reinforce). P0 done. P1 audit completed (findings/discrepancies/skills_audit seeded). P2 research.md written (9 CB,4 IELTS,6 learning-science). P3 discrepancies resolved/proposed; volume_ledger.md+decisions.md written; needs-decision status emitted. Next: P4 architecture.
+- 2026-12-11: P0-P10 package complete. Captain 001.msg acked (implement+push PR, no merge/release). Implemented minimal 2.1 foundation (v5 additive migration, backup v4 superset import, next-action API/bootstrap field, Overview/Plan next-action card, schema copy updates). test.sh PASS. PR #6 opened.
+- 2026-12-11: Captain 003.msg acked: merge PR after green checks, cut GitHub release v2.1.0 (tag/notes/assets+sha256), then done with release URL. No local install/live DB mutation.
